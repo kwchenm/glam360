@@ -634,7 +634,7 @@ function openScore() {
 
 // ---------- share ----------
 function lookLink(code) {
-  const base = CANON || (inArtifact() ? '' : location.href.split('#')[0]);
+  const base = CANON || (inArtifact() ? '' : location.origin + location.pathname);
   return base ? `${base}#look-${code}` : `look-${code}`;
 }
 async function openShare() {

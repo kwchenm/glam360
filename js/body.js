@@ -1,64 +1,102 @@
-// The doll: the skinned figure and its rig, the body surface the garments wrap, the feet and the poses.
-// The mesh, joints and garment tables come from js/doll_data.js and assets/doll.bin (proto3d/make_game_doll_v2.py).
-// Garments are authored in "design" heights, the old body's landmarks; HY maps them to the doll's heights.
+// The doll: body measurements, surface functions used by garments, the rig and its poses.
 import * as THREE from 'three';
-import { hermite, smooth, lerp, clamp } from './util.js';
-import { Profile, surf } from './geo.js';
-import { JOINTS, LIMB as LIMB_ROWS, HEAD as HEAD_FIT, LOBE as LOBE_FIT, FACE as FACE_FIT, HY_D, HY_G, WAIST_G, BUST_G } from './doll_data.js';
-import { DOLL, TAB, skinToneTexture } from './doll.js';
+import { ASSET } from './assets.js';
+import { RIG, HEAD_C, warpFoot } from './chibi.js';
+import { warpGeometry } from './warp.js';
+import { hermite, gauss, smooth, smax, lerp, clamp } from './util.js';
+import { Profile, revolve, surf, ball, merge } from './geo.js';
 
-const J = JOINTS;
-const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 export const BODY = {
-  hipX: J['UpperLeg.L'][0], hipY: J['UpperLeg.L'][1], hipZ: J['UpperLeg.L'][2],
-  thigh: dist(J['UpperLeg.L'], J['LowerLeg.L']), shin: dist(J['LowerLeg.L'], J['Foot.L']), ankleH: J['Foot.L'][1],
-  shX: J['UpperArm.L'][0], shY: J['UpperArm.L'][1], shZ: J['UpperArm.L'][2],
-  upper: dist(J['UpperArm.L'], J['LowerArm.L']), fore: dist(J['LowerArm.L'], J['Hand.L']),
-  neckY: J.Head[1], waistY: WAIST_G, bustY: BUST_G,
+  hipY: 0.84, hipX: 0.078, thigh: 0.38, shin: 0.385, ankleH: 0.075,
+  shY: 1.27, shX: 0.157, shZ: -0.006, upper: 0.255, fore: 0.225,
+  neckY: 1.385, waistY: 1.035,
 };
-export const HEAD = HEAD_FIT;                 // skull ellipsoid about the head joint: rx, ry, rz, cy, cz
-export const LOBE = LOBE_FIT;                 // ear lobe, in skull space
-export const FACE = { W: FACE_FIT.W, H: FACE_FIT.H, CY: FACE_FIT.CY, PX: FACE_FIT.PX, PY: FACE_FIT.PY };
-// Limb profiles in bone space: [distance along the bone from its top joint, radius], top -> bottom (limb along -y).
+export const HEAD = { rx: 0.098, ry: 0.118, rz: 0.105, cy: 0.093, cz: 0.012 };
+
+// ---- torso (y, r, depth ratio) bottom -> top ----
+const TP = [
+  [0.770, 0.000, 0.74], [0.773, 0.040, 0.74], [0.782, 0.078, 0.72], [0.800, 0.110, 0.70], [0.825, 0.133, 0.68],
+  [0.855, 0.146, 0.67], [0.890, 0.150, 0.66], [0.930, 0.144, 0.66], [0.970, 0.130, 0.67], [1.005, 0.115, 0.70],
+  [1.035, 0.107, 0.72], [1.070, 0.112, 0.72], [1.110, 0.124, 0.71], [1.150, 0.134, 0.69], [1.190, 0.141, 0.66],
+  [1.230, 0.149, 0.6], [1.262, 0.152, 0.54], [1.288, 0.14, 0.52], [1.310, 0.112, 0.58], [1.326, 0.080, 0.68],
+  [1.338, 0.055, 0.85], [1.346, 0.040, 1.00],
+];
+const CP = TP.slice(3).concat([[1.365, 0.036, 1.0], [1.43, 0.035, 1.0]]);
+const fR = hermite(CP.map((p) => p[0]), CP.map((p) => p[1]));
+const fZ = hermite(CP.map((p) => p[0]), CP.map((p) => p[2]));
+const fZall = hermite(TP.map((p) => p[0]), TP.map((p) => p[2]));
+
+// Semi-axes [x, z] of the torso cross-section at height y.
+export function torsoAB(y) { const r = fR(y); return [r, r * fZ(y)]; }
+// Front of the belly is flatter than the back of the hips.
+export const frontK = (y) => 1 - 0.15 * smooth(1.07, 0.93, y);
+const bustF = (y) => 0.017 * gauss((y - 1.172) / 0.042);
+const backF = (y) => 0.017 * gauss((y - 0.872) / 0.055) + 0.006 * gauss((y - 1.2) / 0.06);
+export function torsoBump(y, th, loose = 0) {
+  const c = Math.cos(th);
+  if (c > 0) { let f = bustF(y); if (loose > 0 && y < 1.172) f = lerp(f, bustF(1.172), loose * smooth(0.9, 1.1, y)); return f * Math.pow(c, 2.2); }
+  return -backF(y) * Math.pow(-c, 2);
+}
+
+// Leg outline (both legs, rest pose) — keeps skirts from cutting through legs.
+const thighR = hermite([0, 0.09, 0.18, 0.27, 0.34, 0.38], [0.079, 0.075, 0.066, 0.056, 0.048, 0.045]);
+const shinR = hermite([0, 0.06, 0.1, 0.17, 0.25, 0.32, 0.385], [0.046, 0.047, 0.048, 0.043, 0.035, 0.028, 0.025]);
+export function legAB(y) {
+  const d = BODY.hipY - y, cx = BODY.hipX - d * 0.03;
+  const r = d < BODY.thigh ? thighR(Math.max(0, d)) : shinR(d - BODY.thigh);
+  return [cx + r, r * 1.05];
+}
+// Union of torso and legs.
+export function hullAB(y) {
+  if (y >= 0.88) return torsoAB(y);
+  const L = legAB(y);
+  if (y < 0.8) return L;
+  const T = torsoAB(y);
+  return [smax(T[0], L[0], 0.02), smax(T[1], L[1], 0.02)];
+}
+// "Boxy" envelope used for loose tops: max of the torso over [y, 1.2].
+const ENV = (() => {
+  const ys = [], a = [], b = [];
+  for (let y = 0.8; y <= 1.43; y += 0.005) ys.push(y);
+  for (const y of ys) {
+    let ma = 0, mb = 0;
+    for (let q = y; q <= Math.max(y, 1.2); q += 0.005) { const [x, z] = torsoAB(q); ma = Math.max(ma, x); mb = Math.max(mb, z); }
+    a.push(ma); b.push(mb);
+  }
+  return { fa: hermite(ys, a), fb: hermite(ys, b) };
+})();
+export function looseAB(y, loose) {
+  const [x, z] = hullAB(y);
+  if (!loose || y > 1.2) return [x, z];
+  return [lerp(x, Math.max(x, ENV.fa(y)), loose), lerp(z, Math.max(z, ENV.fb(y)), loose)];
+}
+
+// ---- limb profiles (local space, joint at origin, limb along -y), top -> bottom ----
 export const LIMB = {
-  thigh: new Profile(LIMB_ROWS.thigh), shin: new Profile(LIMB_ROWS.shin),
-  upper: new Profile(LIMB_ROWS.upper), fore: new Profile(LIMB_ROWS.fore),
+  thigh: new Profile([[0.05, 0], [0.046, 0.03], [0.035, 0.055], [0.015, 0.072], [-0.02, 0.079], [-0.09, 0.075], [-0.18, 0.066], [-0.27, 0.056], [-0.34, 0.048], [-0.38, 0.045], [-0.4, 0.034], [-0.414, 0]]),
+  shin: new Profile([[0.026, 0], [0.021, 0.028], [0.006, 0.043], [-0.04, 0.046], [-0.1, 0.048], [-0.17, 0.043], [-0.25, 0.035], [-0.32, 0.028], [-0.37, 0.025], [-0.39, 0.021], [-0.404, 0]]),
+  upper: new Profile([[0.046, 0], [0.043, 0.018], [0.034, 0.032], [0.019, 0.041], [0, 0.043], [-0.05, 0.04], [-0.14, 0.035], [-0.22, 0.031], [-0.255, 0.029], [-0.27, 0.021], [-0.279, 0]]),
+  fore: new Profile([[0.022, 0], [0.016, 0.022], [0.004, 0.029], [-0.04, 0.031], [-0.11, 0.027], [-0.18, 0.022], [-0.222, 0.0195], [-0.232, 0.014], [-0.237, 0]]),
+  hand: new Profile([[0.012, 0], [0.008, 0.012], [-0.008, 0.019], [-0.035, 0.0235], [-0.06, 0.022], [-0.08, 0.017], [-0.092, 0.009], [-0.097, 0]]),
 };
 
-// ---- height remap: design heights (garments) -> the doll's game heights ----
-export function HY(y) {
-  const D = HY_D, G = HY_G, n = D.length;
-  if (y >= D[n - 1]) return G[n - 1] + (y - D[n - 1]);
-  for (let i = 1; i < n; i++) if (y <= D[i]) return lerp(G[i - 1], G[i], (y - D[i - 1]) / (D[i] - D[i - 1]));
-  return G[0] + (y - D[0]);
+// ---- head ----
+export function headPos(phi, theta, s = 1) {
+  let x = Math.sin(theta) * Math.sin(phi), y = Math.cos(theta), z = Math.sin(theta) * Math.cos(phi);
+  const t = Math.max(0, -y);
+  x *= 1 - 0.3 * Math.pow(t, 1.6);
+  z *= 1 - 0.1 * t * t;
+  y *= 1 + 0.07 * t * t;
+  if (z > 0) z *= 0.93; else z *= 1.04;
+  if (y > 0) x *= 1 + 0.03 * y;
+  const fz = smooth(0.55, 0.95, z / 0.93);
+  z += 0.075 * Math.exp(-(x * x) / 0.0081 - ((y + 0.3) ** 2) / 0.03) * fz;            // nose bridge
+  z += 0.032 * Math.exp(-(x * x) / 0.0036 - ((y + 0.37) ** 2) / 0.0036) * fz;          // nose tip
+  z += 0.014 * Math.exp(-(x * x) / 0.02 - ((y + 0.66) ** 2) / 0.004) * fz;             // lips
+  z += 0.02 * Math.exp(-((Math.abs(x) - 0.55) ** 2) / 0.04 - ((y + 0.3) ** 2) / 0.05) * smooth(0.2, 0.6, z); // cheeks
+  return [x * HEAD.rx * s, y * HEAD.ry * s, z * HEAD.rz * s];
 }
-export function HYinv(g) {
-  const D = HY_D, G = HY_G, n = G.length;
-  if (g >= G[n - 1]) return D[n - 1] + (g - G[n - 1]);
-  for (let i = 1; i < n; i++) if (g <= G[i]) return lerp(D[i - 1], D[i], (g - G[i - 1]) / (G[i] - G[i - 1]));
-  return D[0] + (g - G[0]);
-}
-// d(game height) / d(design height) at a design height (used to keep normals right after a warp).
-export function HYslope(y) {
-  const D = HY_D, G = HY_G, n = D.length;
-  if (y >= D[n - 1]) return 1;
-  for (let i = 1; i < n; i++) if (y <= D[i]) return (G[i] - G[i - 1]) / (D[i] - D[i - 1]);
-  return (G[1] - G[0]) / (D[1] - D[0]);
-}
-
-// ---- body surface: radius about the vertical axis through the origin at a design height and angle
-// (phi 0 = front, +z; x = r sin phi). loose (0..1) blends toward the widest the body is from that height up to 1.2 m.
-const TWO_PI = Math.PI * 2;
-export function bodyRho(y, phi, loose = 0) {
-  const { NY, NP, Y0, DY, T, E } = TAB;
-  const f = clamp((y - Y0) / DY, 0, NY - 1.0001), i = Math.floor(f), k = f - i;
-  const p = (((phi % TWO_PI) + TWO_PI) % TWO_PI) / TWO_PI * NP;
-  const j = Math.floor(p), m = p - j, j1 = (j + 1) % NP;
-  const o0 = i * NP, o1 = o0 + NP;
-  const at = (A) => lerp(lerp(A[o0 + j], A[o0 + j1], m), lerp(A[o1 + j], A[o1 + j1], m), k);
-  const r = at(T);
-  return loose > 0 ? lerp(r, at(E), clamp(loose, 0, 1)) : r;
-}
+export const FACE = { W: 0.105, H: 0.13125, PX: 1024, PY: 1280 };
 
 // ---- feet & shoe lasts (ankle space: ankle at origin, toes toward +z) ----
 const ZH = -0.04, ZT = 0.15;
@@ -92,125 +130,99 @@ export function footShape({ H = 0, P = 0, toe = 'round', off = 0, top = 1, len =
   }, nu, nv, { flip: true });
 }
 
-// ---- skin: the doll's texture (its painted base layer keeps its colour), recoloured to the skin tone ----
-export const DEFAULT_SKIN = '#f6d7c6';
-export function skinMaterial(hex = DEFAULT_SKIN) {
-  const m = new THREE.MeshPhysicalMaterial({ map: skinToneTexture(hex), roughness: 0.55, sheen: 0.55, sheenRoughness: 0.55 });
+// ---- skin ----
+export function skinMaterial() {
+  const m = new THREE.MeshPhysicalMaterial({ color: '#f6d7c6', roughness: 0.55, sheen: 0.55, sheenRoughness: 0.55, vertexColors: true });
   m.sheenColor.set('#ffd8d0');
   return m;
 }
-export function footMaterial(hex = DEFAULT_SKIN) {
-  const m = new THREE.MeshPhysicalMaterial({ color: hex, vertexColors: true, roughness: 0.55, sheen: 0.55, sheenRoughness: 0.55 });
-  m.sheenColor.set('#ffd8d0');
-  return m;
+function whiteColors(g) {
+  if (!g.attributes.color) { const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+  return g;
 }
-// Changes the skin tone of a rig (its body skin and feet).
-export function setSkinTone(rig, hex) {
-  if (rig.mat && rig.mat.map !== undefined) { rig.mat.map = skinToneTexture(hex); rig.mat.needsUpdate = true; }
-  if (rig.footMat) rig.footMat.color.set(hex);
-}
-
 const BLUSH = [1, 0.86, 0.86];
 const tint = (k) => [lerp(1, BLUSH[0], k) ** 2.2, lerp(1, BLUSH[1], k) ** 2.2, lerp(1, BLUSH[2], k) ** 2.2];
-const FOOT_CACHE = new Map();
-// Bare foot shaped for a given heel height H and platform P (the doll's own feet are cut from its mesh).
-export function footSkinGeo(H = 0, P = 0) {
-  const key = H.toFixed(3) + '|' + P.toFixed(3);
-  if (FOOT_CACHE.has(key)) return FOOT_CACHE.get(key);
-  const g = footShape({ H, P }), pos = g.attributes.position, c = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) c.set(tint(0.35 * smooth(0.08, 0.15, pos.getZ(i))), i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  FOOT_CACHE.set(key, g);
-  return g;
+
+// ---- the chibi skin (built in Blender, see assets.js) ----
+const attr = (T, a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
+let SKIN_GEO = null;
+function skinGeos() {
+  if (SKIN_GEO) return SKIN_GEO;
+  const { body, head } = ASSET.skin;
+  const base = (d) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', attr(Float32Array, d.pos, 3));
+    g.setAttribute('normal', attr(Int8Array, d.nor, 3, true));
+    g.setAttribute('color', attr(Uint8Array, d.col, 3, true));
+    g.setIndex(attr(Uint16Array, d.idx, 1));
+    return g;
+  };
+  const bg = base(body);
+  bg.setAttribute('skinIndex', attr(Uint8Array, body.si, 4));
+  bg.setAttribute('skinWeight', attr(Uint8Array, body.sw, 4, true));
+  const hg = base(head);
+  hg.setAttribute('uv', attr(Float32Array, head.uv, 2));
+  // the first triangles carry the face picture, the rest are plain skin
+  hg.addGroup(0, head.front, 1);
+  hg.addGroup(head.front, head.idx.length - head.front, 0);
+  return (SKIN_GEO = { body: bg, head: hg });
 }
 
-// ---- rig: 14 bones at the doll's joints. Rest (zero rotation) is arms and legs straight down.
-// The skin is bound in the exported A-pose; the bind then rests the bones, so the poses below are absolute angles.
-const DOWN = new THREE.Vector3(0, -1, 0), _v = new THREE.Vector3();
-function dirQuat(p, c) { return new THREE.Quaternion().setFromUnitVectors(DOWN, _v.set(c[0] - p[0], c[1] - p[1], c[2] - p[2]).normalize()); }
-// Bind rotation of each bone, relative to its parent, from the exported joints.
-function bindQuats() {
-  const Q = {};
-  for (const s of ['L', 'R']) {
-    const qSh = dirQuat(J['UpperArm.' + s], J['LowerArm.' + s]);
-    const qEl = dirQuat(J['LowerArm.' + s], J['Hand.' + s]);
-    const qWr = dirQuat(J['Hand.' + s], J['Middle1.' + s]);
-    const qHip = dirQuat(J['UpperLeg.' + s], J['LowerLeg.' + s]);
-    const qKn = dirQuat(J['LowerLeg.' + s], J['Foot.' + s]);
-    Q['sh' + s] = qSh;
-    Q['el' + s] = qSh.clone().invert().multiply(qEl);
-    Q['wr' + s] = qEl.clone().invert().multiply(qWr);
-    Q['hip' + s] = qHip;
-    Q['kn' + s] = qHip.clone().invert().multiply(qKn);
-  }
-  return Q;
+const FEET = new Map();
+// Bare foot on the chibi for a given heel height H and platform P.
+export function chibiFootGeo(H = 0, P = 0) {
+  const key = H.toFixed(3) + '|' + P.toFixed(3);
+  if (!FEET.has(key)) { const g = footSkinGeo(H, P).clone(); warpGeometry(g, warpFoot); FEET.set(key, g); }
+  return FEET.get(key);
 }
-// The head's triangles (every vertex moved only by the head bone): the head alone, for the hairstyle pictures.
-function headGeometry() {
-  if (DOLL.headGeo) return DOLL.headGeo;
-  const si = DOLL.skin.getAttribute('skinIndex'), sw = DOLL.skin.getAttribute('skinWeight');
-  const idx = DOLL.skin.index.array, keep = [], hb = DOLL.bones.indexOf('head');
-  const onHead = (v) => si.getX(v) === hb && sw.getX(v) > 0.999;
-  for (let t = 0; t < idx.length; t += 3) if (onHead(idx[t]) && onHead(idx[t + 1]) && onHead(idx[t + 2])) keep.push(idx[t], idx[t + 1], idx[t + 2]);
-  const g = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(DOLL.skin.attributes)) g.setAttribute(name, a);
-  g.setIndex(keep);
-  DOLL.headGeo = g;
-  return g;
-}
-export function createRig({ body = true, head = true, skin = null, faceMat = null, feet = true } = {}) {
+
+// ---- rig ----
+export function createRig({ body = true, head = true, skin = null, faceMat = null } = {}) {
   const G = () => new THREE.Group();
-  const rig = { root: G(), body: G(), head: G(), skull: G(), meshes: [], skin: {}, legK: 1, cur: {} };
+  const rig = { root: G(), body: G(), head: G(), skull: G() };
   rig.root.add(rig.body);
-  rig.head.position.set(...J.Head);
-  rig.skull.position.set(0, HEAD.cy, HEAD.cz);
+  rig.head.position.set(0, RIG.neckY, 0);
+  rig.skull.position.set(0, HEAD_C.y - RIG.neckY, HEAD_C.z);
   rig.body.add(rig.head); rig.head.add(rig.skull);
-  for (const s of ['L', 'R']) {
+  for (const [s, sx] of [['L', 1], ['R', -1]]) {
     const sh = G(), el = G(), wr = G(), hip = G(), kn = G(), an = G();
     sh.rotation.order = 'XZY';
-    sh.position.set(...J['UpperArm.' + s]); el.position.set(0, -BODY.upper, 0); wr.position.set(0, -BODY.fore, 0);
-    hip.position.set(...J['UpperLeg.' + s]); kn.position.set(0, -BODY.thigh, 0); an.position.set(0, -BODY.shin, 0);
+    sh.position.set(RIG.shX * sx, RIG.shY, RIG.shZ); el.position.set(0, -RIG.upper, 0); wr.position.set(0, -RIG.fore, 0);
+    hip.position.set(RIG.hipX * sx, RIG.hipY, 0); kn.position.set(0, -RIG.thigh, 0); an.position.set(0, -RIG.shin, 0);
     rig.body.add(sh); sh.add(el); el.add(wr); rig.body.add(hip); hip.add(kn); kn.add(an);
     Object.assign(rig, { ['sh' + s]: sh, ['el' + s]: el, ['wr' + s]: wr, ['hip' + s]: hip, ['kn' + s]: kn, ['an' + s]: an });
   }
-  rig.bones = [rig.body, rig.head, rig.shL, rig.elL, rig.wrL, rig.hipL, rig.knL, rig.anL, rig.shR, rig.elR, rig.wrR, rig.hipR, rig.knR, rig.anR];
-  rig.bindQ = bindQuats();
-  rig.mat = skin || skinMaterial();
-  rig.footMat = footMaterial();
-  if (DOLL.ready && (body || head)) {
-    const m = new THREE.SkinnedMesh(body ? DOLL.skin : headGeometry(), rig.mat);
-    m.frustumCulled = false; rig.root.add(m); rig.meshes.push(m); rig.skinMesh = m;
-    if (head && faceMat) {
-      const f = new THREE.SkinnedMesh(DOLL.face, faceMat);
-      f.frustumCulled = false; f.renderOrder = 1; rig.root.add(f); rig.meshes.push(f); rig.face = f;
+  rig.skin = {};
+  const mat = skin || skinMaterial();
+  if (body) {
+    const mesh = new THREE.SkinnedMesh(skinGeos().body, mat);
+    mesh.frustumCulled = false;
+    rig.root.add(mesh); rig.skin.body = mesh;
+    // The mesh was modelled with the arms lifted: bind it in that pose.
+    const A = ASSET.skin.armA;
+    rig.shL.rotation.z = A; rig.shR.rotation.z = -A;
+    rig.root.updateMatrixWorld(true);
+    mesh.bind(new THREE.Skeleton(ASSET.skin.bones.map((n) => rig[n])), mesh.matrixWorld);
+    rig.shL.rotation.z = 0; rig.shR.rotation.z = 0;
+    for (const s of ['L', 'R']) {
+      const f = new THREE.Mesh(chibiFootGeo(0, 0), mat);
+      rig['an' + s].add(f); rig.skin['foot' + s] = f;
     }
-    if (body && feet) {
-      for (const [key, bone] of [['footL', rig.anL], ['footR', rig.anR]]) {
-        const f = new THREE.Mesh(footSkinGeo(0, 0), rig.footMat);
-        bone.add(f); rig.skin[key] = f;
-      }
-    }
-    bindRig(rig);
   }
+  if (head) {
+    // without a face material the groups are ignored and the whole head is plain skin
+    const m = new THREE.Mesh(skinGeos().head, faceMat ? [mat, faceMat] : mat);
+    rig.skull.add(m); rig.skin.head = m;
+  }
+  rig.mat = mat;
+  rig.cur = {}; // smoothed joint angles
   return rig;
 }
-// Binds the skin: the bones take their exported A-pose for the bind, then rest. Attached bind mode (three.js)
-// keeps the bind correct when the rig's root moves afterwards (heel lift), so only the first bind is needed.
-export function bindRig(rig) {
-  if (!rig.meshes.length) return;
-  for (const [name, q] of Object.entries(rig.bindQ)) rig[name].quaternion.copy(q);
-  rig.root.updateMatrixWorld(true);
-  const skel = new THREE.Skeleton(rig.bones);
-  for (const m of rig.meshes) m.bind(skel);
-  for (const b of rig.bones) b.quaternion.identity();
-  rig.root.updateMatrixWorld(true);
-  rig.skeleton = skel;
-}
 
-// ---- poses: joint -> [x, y, z] (shoulders use XZY order); zero is arms and legs straight down ----
+// ---- poses: joint -> [x, y, z] (shoulders use XZY order) ----
 const P0 = {
   body: [0, 0, 0], head: [0.03, 0, 0.05],
-  shL: [0.05, 0, 0.2], shR: [0.05, 0, -0.2], elL: [-0.22, 0, 0], elR: [-0.22, 0, 0], wrL: [0, 0, -0.06], wrR: [0, 0, 0.06],
+  shL: [0.05, 0, 0.12], shR: [0.05, 0, -0.12], elL: [-0.22, 0, 0], elR: [-0.22, 0, 0], wrL: [0, 0, -0.06], wrR: [0, 0, 0.06],
   hipL: [0, 0, -0.03], hipR: [0, 0, 0.03], knL: [0, 0, 0], knR: [0, 0, 0], anL: [0, 0, 0], anR: [0, 0, 0],
 };
 const P = (o) => ({ ...P0, ...o });
@@ -218,7 +230,7 @@ export const POSES = [
   { id: 'stand', name: '自然站姿', j: P({}) },
   { id: 'hip', name: '叉腰', j: P({ shL: [0.25, -1.35, 0.72], shR: [0.25, 1.35, -0.72], elL: [-1.9, 0, 0], elR: [-1.9, 0, 0], wrL: [0, 0, 0.2], wrR: [0, 0, -0.2], head: [0.02, 0.12, -0.07], hipL: [0, 0, 0.02], hipR: [0, 0, 0.07], body: [0, 0, 0.02] }) },
   { id: 'wave', name: '打招呼', j: P({ shR: [0, 0.4, -2.55], elR: [-0.95, 0, 0], wrR: [0, 0, 0.2], head: [0.02, -0.1, -0.1], hipR: [0, 0, 0.06], knL: [0.05, 0, 0] }) },
-  { id: 'walk', name: '走秀', j: P({ hipL: [-0.2, 0, -0.04], knL: [0.14, 0, 0], hipR: [0.12, 0, 0.02], knR: [0.06, 0, 0], shL: [0.18, 0, 0.2], shR: [-0.2, 0, -0.2], body: [0, 0.08, 0], head: [0, -0.1, 0.02] }) },
+  { id: 'walk', name: '走秀', j: P({ hipL: [-0.2, 0, -0.04], knL: [0.14, 0, 0], hipR: [0.12, 0, 0.02], knR: [0.06, 0, 0], shL: [0.18, 0, 0.12], shR: [-0.2, 0, -0.12], body: [0, 0.08, 0], head: [0, -0.1, 0.02] }) },
   { id: 'cute', name: '可愛', j: P({ shL: [-0.35, -0.55, 0.08], shR: [-0.35, 0.55, -0.08], elL: [-1.05, 0, 0], elR: [-1.05, 0, 0], head: [0.05, 0.05, 0.16], hipL: [0, 0, -0.07], hipR: [0, 0, 0.07], knL: [0.18, 0, 0], body: [0, 0, -0.02] }) },
   { id: 'heart', name: '比愛心', j: P({ shL: [0, -0.9, 2.65], shR: [0, 0.9, -2.65], elL: [-1.7, 0, 0], elR: [-1.7, 0, 0], head: [0.06, 0, 0.08] }) },
   { id: 'think', name: '托腮', j: P({ shR: [-0.75, 0.9, -0.18], elR: [-2.35, 0, 0], wrR: [0.3, 0, 0], shL: [-0.2, -0.9, 0.35], elL: [-1.55, 0, 0], head: [0.06, -0.12, -0.12], hipL: [0, 0, 0.03] }) },
@@ -242,3 +254,4 @@ export function animateRig(rig, poseId, t, dt) {
   }
 }
 export function snapPose(rig, poseId) { rig.cur = {}; animateRig(rig, poseId, 0, 10); }
+export { clamp };

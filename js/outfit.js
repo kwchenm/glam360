@@ -2,9 +2,10 @@
 // materials so colours can change without rebuilding, and handles heels.
 import * as THREE from 'three';
 import { ITEM, resetBuild } from './items.js';
-import { Env, shoeMask } from './garments.js';
+import { Env, shoeMask, bodyRho } from './garments.js';
+import { mapFor, warpGeometry, warpRigid, isSmall, scaleUV } from './warp.js';
 import { clothMat, applyCloth, solidMat, setSolid, netAlpha, releaseCloth } from './tex.js';
-import { footSkinGeo, createRig, snapPose, HY, HYslope } from './body.js';
+import { chibiFootGeo, createRig, snapPose } from './body.js';
 
 const SOLID_KEYS = { metal: ['metal', '#e9c77b'], silver: ['metal', '#d9dde3'], pearl: ['pearl', '#fbf3ea'], leaf: ['matte', '#6f9a5a'], black: ['matte', '#1d1b1e'], lens: ['glass', '#ffffff'] };
 const CLOTH = new Set(['main', 'acc', 'mainMask']);
@@ -45,6 +46,19 @@ export function paintMats(M, it, spec) {
 }
 function disposeMats(M) { for (const [k, m] of Object.entries(M)) { if (CLOTH.has(k) && m.userData.spec) releaseCloth(m); else m.dispose(); } }
 
+// Items are modelled for the design figure; this moves a part onto the chibi.
+function onChibi(p, slot) {
+  const bone = p.bone.replace(/[LR]$/, ''), map = mapFor(bone, slot, bodyRho);
+  if (!map) return p.geo;
+  const geo = p.geo.clone();
+  p.geo.dispose();
+  if (p.rigid || (bone === 'body' && isSmall(geo))) { warpRigid(geo, map, p.scale || 1); return geo; }
+  const k = warpGeometry(geo, map);
+  if (bone === 'skull') { if (slot !== 'ear') scaleUV(geo, 2, 2); }
+  else if (bone !== 'an') scaleUV(geo, 1, Math.max(0.45, Math.min(1, k)));
+  return geo;
+}
+
 // Order that keeps layers right: tucked tops under skirts, wide trousers over boots, coats last.
 export function buildOrder(items) {
   const has = (s) => items[s] && ITEM[items[s].id];
@@ -64,25 +78,6 @@ export function buildOrder(items) {
   return o;
 }
 
-// Garments are built in design heights (the old body's landmarks). Parts on the body bone are moved to the doll's
-// heights once, here; normals follow the stretch.
-function warpToGame(geo) {
-  if (geo.userData.warped) return;
-  geo.userData.warped = true;
-  const p = geo.attributes.position, n = geo.attributes.normal;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i);
-    p.setY(i, HY(y));
-    if (n) {
-      const nx = n.getX(i), ny = n.getY(i) / HYslope(y), nz = n.getZ(i), L = Math.hypot(nx, ny, nz) || 1;
-      n.setXYZ(i, nx / L, ny / L, nz / L);
-    }
-  }
-  p.needsUpdate = true;
-  if (n) n.needsUpdate = true;
-  geo.computeBoundingSphere();
-  geo.computeBoundingBox();
-}
 const _q = new THREE.Quaternion(), _r = new THREE.Quaternion();
 export class Dresser {
   constructor(rig) { this.rig = rig; this.slots = {}; this.upright = []; this.lift = 0; }
@@ -96,7 +91,7 @@ export class Dresser {
     for (const slot of buildOrder(items)) this.buildSlot(slot, ITEM[items[slot].id], items[slot], env);
     this.lift = shoe?.lift || 0;
     r.root.position.y = this.lift;
-    const fg = footSkinGeo(shoe?.H || 0, shoe?.P || 0);
+    const fg = chibiFootGeo(shoe?.H || 0, shoe?.P || 0);
     if (r.skin.footL) { r.skin.footL.geometry = fg; r.skin.footR.geometry = fg; }
     const narrow = [items.dress, items.bottom].some((s) => s && ITEM[s.id]?.narrow);
     r.legK = narrow ? 0.3 : 1;
@@ -107,16 +102,16 @@ export class Dresser {
     try { parts = it.build({ env }).filter(Boolean); } catch (e) { console.error('build failed', it.id, e); return; }
     const sp = { c1: spec.c1 || it.c1, c2: spec.c2 || it.c2, pat: spec.pat || it.pat, fin: spec.fin || it.fin };
     const { M, get } = matSet({ ...it, c1: sp.c1, c2: sp.c2 });
-    for (const p of parts) if (p.bone === 'body' && !p.pair) warpToGame(p.geo);
     const nodes = [], geos = new Set();
     for (const p of parts) {
       const mat = get(p.mat, p.mask), bones = p.pair ? [this.rig[p.bone + 'L'], this.rig[p.bone + 'R']] : [this.rig[p.bone] || this.rig.body];
-      geos.add(p.geo);
+      const geo = onChibi(p, it.slot);
+      geos.add(geo);
       for (const b of bones) {
         if (!b) continue;
-        const mesh = new THREE.Mesh(p.geo, mat);
+        const mesh = new THREE.Mesh(geo, mat);
         if (it.slot === 'legwear') mesh.renderOrder = LEG_ORDER[p.bone] || 0;
-        if (p.upright) { const g = new THREE.Group(); g.position.set(...(p.pivot || [0, 0, 0])); g.add(mesh); b.add(g); this.upright.push(g); nodes.push(g); }
+        if (p.upright) { const g = new THREE.Group(), v = p.pivot || [0, 0, 0]; g.position.set(v[0], v[1] * 0.62, v[2]); g.add(mesh); b.add(g); this.upright.push(g); nodes.push(g); }
         else { b.add(mesh); nodes.push(mesh); }
       }
     }

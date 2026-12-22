@@ -14,7 +14,7 @@
 
 ## 技術
 
-純靜態網站，沒有建置步驟：`index.html` 加上 `js/` 底下的 ES modules。3D 使用 [Three.js](https://threejs.org/) r170（由 jsDelivr 載入）。角色的身體與臉部是以 Gemini 生成的角色圖，經免費的圖轉 3D 工具與 Blender 整理出的模型與貼圖，放在 `assets/`（`doll.bin`、`doll_skin.webp`、`doll_face.webp`）。衣服、髮型、妝容與配件仍由程式生成。
+純靜態網站，沒有建置步驟：`index.html` 加上 `js/` 底下的 ES modules。3D 使用 [Three.js](https://threejs.org/) r170（由 jsDelivr 載入）。角色、衣服與臉部全部由程式生成，沒有圖片或模型檔。
 
 ## 本機執行
 

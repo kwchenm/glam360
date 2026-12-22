@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Thumbs } from './stage.js';
 import { itemPreview, Dresser } from './outfit.js';
-import { createRig, snapPose, skinMaterial, setSkinTone } from './body.js';
+import { createRig, snapPose, skinMaterial } from './body.js';
 import { buildHair } from './hair.js';
 import { FacePainter } from './face.js';
 import { normalize } from './looks.js';
@@ -14,17 +14,18 @@ let busy = false, isBusy = () => false;
 // The game tells us when the player is touching the stage, so heavy renders wait.
 export function setBusyCheck(f) { isBusy = f; }
 function thumbs() { if (!T) T = new Thumbs(132); return T; }
-function faceKit(mk, skin) {
+function faceKit(mk) {
   if (!face) {
     face = new FacePainter(0.3);
-    faceMat = new THREE.MeshStandardMaterial({ map: face.texOpen, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    faceMat = new THREE.MeshStandardMaterial({ map: face.texOpen, transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false });
   }
-  face.draw(mk, skin);
+  face.draw(mk);
   return faceMat;
 }
 // Free what this thumbnail made; skin geometry is shared with the main figure, so it stays.
 function dispose(rig, hair) {
   hair.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose?.(); } });
+  rig.face?.geometry.dispose();
 }
 // Ask for a picture; cb(url) runs now if cached or later when rendered. Front of the queue wins.
 export function thumb(key, make, cb) {
@@ -62,9 +63,9 @@ export function itemThumb(id) {
 }
 export function hairThumb(style, bangs, colors, mk, skin) {
   return (t) => {
-    const fm = faceKit(mk, skin);
+    const fm = faceKit(mk);
     const rig = createRig({ body: false, head: true, faceMat: fm });
-    setSkinTone(rig, skin);
+    rig.mat.color.set(skin);
     const hair = buildHair(style, bangs, colors);
     rig.skull.add(hair);
     rig.root.updateMatrixWorld(true);
@@ -78,9 +79,9 @@ export function hairThumb(style, bangs, colors, mk, skin) {
 export function lookThumb(lookIn, w = 150, h = 240) {
   return (t) => {
     const look = normalize(lookIn);
-    const fm = faceKit(look.mk, look.skin);
+    const fm = faceKit(look.mk);
     const rig = createRig({ faceMat: fm, skin: skinMaterial() });
-    setSkinTone(rig, look.skin);
+    rig.mat.color.set(look.skin);
     const hair = buildHair(look.hair.style, look.hair.bangs, { base: look.hair.base, tip: look.hair.tip, streak: look.hair.tip, mode: look.hair.streak });
     rig.skull.add(hair);
     const d = new Dresser(rig);

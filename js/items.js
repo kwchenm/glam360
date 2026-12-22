@@ -1,7 +1,7 @@
 // The wardrobe: every item, its default colourway, style tags and how its geometry is built.
 // build(ctx) returns parts: { geo, mat, bone, pair, upright, pivot }.
 import * as THREE from 'three';
-import { BODY, HEAD, LIMB, POSE, footInfo, soleY, LOBE as LOBE_POS } from './body.js';
+import { BODY, HEAD, LIMB, POSE, footInfo, soleY } from './body.js';
 import {
   TAU, V3, shell, pleats, folds, aline, trim, sleeve, legTube, lastShape, soleGeo, heelGeo, bowGeo, buttonGeo, onBody, rbox, shapeGeo,
   stampGeo, neckLoop, drapePath, strap, beads, chain, merge, ball, xform, torus, tube, revolve, Profile, surf, mirrorX, smoothPath,
@@ -33,7 +33,7 @@ function legs(o, mat = 'main', track = true, env = null) {
   const to = o.to ?? 0.76;
   if (track && to > 0.4) { let m = 0; for (let d = Math.max(0.4, o.from ?? 0); d <= to; d += 0.04) m = Math.max(m, o.flare ? o.flare(d) : 0); BUILD.legR = Math.max(BUILD.legR, (o.off || 0) + m); }
   const l = legTube(o);
-  if (env && l.thigh) for (const [s, sx] of [['L', 1], ['R', -1]]) stampGeo(env, l.thigh, [BODY.hipX * sx, BODY.hipY, BODY.hipZ], POSE.stand.j['hip' + s]);
+  if (env && l.thigh) for (const [s, sx] of [['L', 1], ['R', -1]]) stampGeo(env, l.thigh, [BODY.hipX * sx, BODY.hipY, 0], POSE.stand.j['hip' + s]);
   return [pt(l.thigh, mat, 'hip', true), pt(l.shin, mat, 'kn', true)];
 }
 const btnRow = (env, ys, phi = 0, r = 0.0048) => merge(ys.map((y) => onBody(env, buttonGeo(r), y, phi, 0.002)));
@@ -505,7 +505,7 @@ const HAIRACC = [
 ];
 
 // ============================== EARRINGS (skull space, left side mirrored) ==============================
-const LOBE = V3(...LOBE_POS);
+const LOBE = V3(0.099, -0.036, -0.008);
 const pair = (g) => merge([g, mirrorX(g)]);
 const EAR = [
   item('pearl', 'ear', '珍珠耳環', ['elegant', 'french', 'office'], { c1: '#fbf3ea', c2: '#e8c46a' }, () => [pt(pair(ball(0.0062, 0.0062, 0.0062, LOBE.x + 0.002, LOBE.y - 0.002, LOBE.z, 14)), 'main', 'skull')], { solid: 'pearl' }),
@@ -529,7 +529,7 @@ const EAR = [
 const NECK = [
   item('pearls', 'neck', '珍珠項鍊', ['elegant', 'french', 'office', 'luxe'], { c1: '#fbf3ea', c2: '#e8c46a' }, ({ env }) => [pt(beads(neckLoop(env, 1.372, 1.255, 0.0075, 140), 0.0052), 'main')], { solid: 'pearl' }),
   item('choker', 'neck', '絲絨頸鍊', ['cool', 'y2k', 'party', 'retro'], { c1: '#1d1a1c', c2: '#e9c77b', fin: 'velvet' }, () => [
-    pt(torus(0.038, 0.0052, 0, 1.352, -0.002, Math.PI / 2, 0, 0, 48), 'main'), pt(xform(shapeGeo('heart', 0.0068, 0.003), { p: [0, 1.337, 0.046] }), 'metal')]),   // on the neck (the new neck is under the chin at 1.37)
+    pt(torus(0.0405, 0.0052, 0, 1.403, -0.002, Math.PI / 2, 0, 0, 48), 'main'), pt(xform(shapeGeo('heart', 0.0068, 0.003), { p: [0, 1.386, 0.047] }), 'metal')]),
   item('heartneck', 'neck', '愛心項鍊', ['sweet', 'cute', 'casual'], { c1: '#e9c77b', c2: '#ff7aa2' }, ({ env }) => {
     const p = env.at(1.224, 0, 0.008);
     return [pt(chain(neckLoop(env, 1.37, 1.235, 0.005, 140), 0.001), 'main'), pt(xform(shapeGeo('heart', 0.011, 0.0045), { p: [p.x, p.y, p.z] }), 'gem')];
@@ -581,7 +581,7 @@ function chainLinks(pts) {
 }
 const BAGS = [
   item('crossbody', 'bag', '斜背小包', ['casual', 'street', 'sweet'], { c1: '#c9a27a', c2: '#3a2a22', fin: 'leather' }, ({ env }) => {
-    return [pt(crossStrap(env), 'acc'), pt(hipBag(env, rbox(0.12, 0.085, 0.034, 0.014))), pt(hipBag(env, xform(rbox(0.12, 0.04, 0.006, 0.01), { p: [0, 0.024, 0.018] }))), pt(hipBag(env, ball(0.004, 0.004, 0.003, 0, 0.006, 0.022, 8)), 'metal')];
+    return [pt(crossStrap(env), 'acc'), pt(hipBag(env, merge([rbox(0.12, 0.085, 0.034, 0.014), xform(rbox(0.12, 0.04, 0.006, 0.01), { p: [0, 0.024, 0.018] })])), 'main', 'body', false, { rigid: true }), pt(hipBag(env, ball(0.004, 0.004, 0.003, 0, 0.006, 0.022, 8)), 'metal')];
   }),
   item('handbag', 'bag', '手提包', ['elegant', 'office', 'luxe'], { c1: '#e8d2c0', c2: '#8a5a3a', fin: 'leather' }, () => {
     const body = rbox(0.15, 0.105, 0.06, 0.014).translate(0, -0.1, 0), handle = new THREE.TorusGeometry(0.038, 0.0042, 8, 24, Math.PI).translate(0, -0.05, 0);
@@ -591,13 +591,13 @@ const BAGS = [
     const zb = -(env.outer(1.1, Math.PI) + 0.046);
     const body = xform(rbox(0.2, 0.25, 0.09, 0.03), { p: [0, 1.1, zb], r: [0, Math.PI, 0] }), pocket = xform(rbox(0.14, 0.09, 0.03, 0.014), { p: [0, 1.04, zb - 0.055], r: [0, Math.PI, 0] });
     const st = strap(env, [[0.065, 1.21, zb + 0.03], [0.09, 1.3, -0.03], [0.1, 1.28, 0.06], [0.115, 1.17, 0.085], [0.13, 1.05, 0.03], [0.1, 1.0, zb + 0.04]], 0.011, 0.003, 0.006, 40);
-    return [pt(body), pt(pocket, 'acc'), pt(merge([st, mirrorX(st)]), 'acc')];
+    return [pt(body, 'main', 'body', false, { rigid: true }), pt(pocket, 'acc', 'body', false, { rigid: true }), pt(merge([st, mirrorX(st)]), 'acc')];
   }),
   item('chainbag', 'bag', '菱格鏈條包', ['luxe', 'party', 'elegant'], { c1: '#1d1a1c', c2: '#3a3438', pat: 'argyle', fin: 'leather' }, ({ env }) => {
     const pts = drapePath(env, [[0.105, 1.335, -0.01], [0.07, 1.27, 0.1], [-0.02, 1.13, 0.13], [-0.11, 1.0, 0.11], [-0.14, 0.95, 0.07], [-0.16, 1.0, -0.02], [-0.1, 1.15, -0.11], [0.06, 1.28, -0.1], [0.105, 1.335, -0.01]], 0.007, 120);
-    return [pt(chainLinks(pts), 'metal'), pt(hipBag(env, rbox(0.13, 0.085, 0.036, 0.01))), pt(hipBag(env, xform(rbox(0.024, 0.016, 0.004, 0.004), { p: [0, 0.012, 0.02] })), 'metal')];
+    return [pt(chainLinks(pts), 'metal'), pt(hipBag(env, rbox(0.13, 0.085, 0.036, 0.01)), 'main', 'body', false, { rigid: true }), pt(hipBag(env, xform(rbox(0.024, 0.016, 0.004, 0.004), { p: [0, 0.012, 0.02] })), 'metal')];
   }),
-  item('heartbag', 'bag', '愛心包', ['cute', 'y2k', 'sweet'], { c1: '#e0456a', c2: '#e9c77b', fin: 'leather' }, ({ env }) => [pt(crossStrap(env, 0.004, 0.0015), 'acc'), pt(hipBag(env, shapeGeo('heart', 0.055, 0.03)))]),
+  item('heartbag', 'bag', '愛心包', ['cute', 'y2k', 'sweet'], { c1: '#e0456a', c2: '#e9c77b', fin: 'leather' }, ({ env }) => [pt(crossStrap(env, 0.004, 0.0015), 'acc'), pt(hipBag(env, shapeGeo('heart', 0.055, 0.03)), 'main', 'body', false, { rigid: true })]),
   item('basket', 'bag', '草編籃子包', ['beach', 'forest', 'french'], { c1: '#e8cf9a', c2: '#c8304a', pat: 'straw' }, () => {
     const o = { upright: true, pivot: [0, -0.07, 0.012] };
     const body = rev([[-0.06, 0.0001], [-0.06, 0.058], [-0.13, 0.06], [-0.18, 0.052], [-0.182, 0.0001]], { zr: 0.7, nu: 32, nv: 12 });

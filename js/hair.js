@@ -5,6 +5,8 @@ import { HEAD } from './body.js';
 import { tube, merge, surf, smoothPath, ball } from './geo.js';
 import { rng, smooth, hermite, lerp, hex2rgb, mix } from './util.js';
 import { normalMap } from './tex.js';
+import { warpGeometry } from './warp.js';
+import { warpSkull } from './chibi.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const { rx: RX, ry: RY, rz: RZ } = HEAD;
@@ -371,6 +373,8 @@ export function buildHair(styleId, bangsId, colors) {
     g.userData.meta = meta; paintColors(g, colors);
     group.add(new THREE.Mesh(g, mat));
   }
+  // grown on the design head, then carried onto the chibi's
+  group.traverse((m) => { if (m.isMesh) warpGeometry(m.geometry, warpSkull); });
   group.userData.anchors = anchors;
   return group;
 }

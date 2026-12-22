@@ -1,8 +1,7 @@
 // Glam360 game screen: the turntable doll, the dressing panel, the daily challenge, the closet and sharing.
 import * as THREE from 'three';
 import { Stage, BGS } from './stage.js';
-import { createRig, animateRig, POSES, setSkinTone } from './body.js';
-import { loadDoll } from './doll.js';
+import { createRig, animateRig, POSES } from './body.js';
 import { FacePainter, OPT, PALETTE, makeupPreview } from './face.js';
 import { buildHair, recolorHair, HAIR_STYLES, BANGS, HAIR_COLORS, STREAKS } from './hair.js';
 import { Dresser } from './outfit.js';
@@ -114,7 +113,7 @@ function fail(e) {
 function start(data) {
   stage = new Stage($('#stage'));
   face = new FacePainter(1);
-  faceMat = new THREE.MeshStandardMaterial({ map: face.texOpen, roughnessMap: face.texRough, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, emissive: '#ffffff', emissiveMap: face.texOpen, emissiveIntensity: 0.12 });
+  faceMat = new THREE.MeshStandardMaterial({ map: face.texOpen, transparent: true, roughnessMap: face.texRough, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false, emissive: '#ffffff', emissiveMap: face.texOpen, emissiveIntensity: 0.12 });
   rig = createRig({ faceMat });
   stage.turn.add(rig.root);
   dresser = new Dresser(rig);
@@ -190,8 +189,8 @@ function rebuildHair() {
 const idsOf = (x) => Object.entries(x.items).map(([k, v]) => k + ':' + v.id).sort().join(',');
 // Change only what differs between two looks, so colour tweaks never rebuild clothes.
 function applyDiff(a, b) {
-  if (!a || a.skin !== b.skin) setSkinTone(rig, b.skin);
-  if (!a || JSON.stringify(a.mk) !== JSON.stringify(b.mk)) face.draw(b.mk, b.skin);
+  if (!a || a.skin !== b.skin) rig.mat.color.set(b.skin);
+  if (!a || JSON.stringify(a.mk) !== JSON.stringify(b.mk)) face.draw(b.mk);
   const shape = !a || a.hair.style !== b.hair.style || a.hair.bangs !== b.hair.bangs;
   if (shape) rebuildHair();
   else if (a.hair.base !== b.hair.base || a.hair.tip !== b.hair.tip || a.hair.streak !== b.hair.streak) recolorHair(hair, hairColors(b.hair));
@@ -723,4 +722,4 @@ const SFX = {
 function sfx(n) { if (muted || !SFX[n]) return; try { SFX[n](); } catch { /* audio is optional */ } }
 
 // Every module-level binding above is initialised by now, so the game can start.
-boot((data) => { loadDoll().then(() => { try { start(data || {}); } catch (e) { fail(e); } }, fail); });
+boot((data) => { try { start(data || {}); } catch (e) { fail(e); } });

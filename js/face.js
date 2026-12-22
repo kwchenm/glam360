@@ -7,8 +7,6 @@ import { heartPath, starPath } from './tex.js';
 
 const S = FACE.PX / (2 * FACE.W);
 const EX = 0.042, EY = -0.011, MY = -0.075;
-const FX = 1.19, FY = 1.047, FB = 0.0085;   // face layout map (see FacePainter.ctxOf)
-const SKIN_BASE = '#f6d7c6';
 
 export const OPT = {
   eye: [['round', '圓眼'], ['big', '大眼'], ['almond', '杏眼'], ['droopy', '下垂眼'], ['cat', '貓眼']],
@@ -135,24 +133,17 @@ export class FacePainter {
     this.texOpen = new THREE.CanvasTexture(this.open); this.texClosed = new THREE.CanvasTexture(this.closed);
     this.texRough = new THREE.CanvasTexture(this.rough);
     for (const t of [this.texOpen, this.texClosed]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; }
-    // the face UVs run top-down (glTF): canvas row 0 is the top of the face
-    for (const t of [this.texOpen, this.texClosed, this.texRough]) t.flipY = false;
   }
-  ctxOf(c, fill = null) {
+  ctxOf(c) {
     const ctx = c.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height);
-    if (fill) { ctx.fillStyle = fill; ctx.fillRect(0, 0, c.width, c.height); }
-    // The painter's layout was drawn for the old face; map it onto the doll's face (measured on the face texture):
-    // eyes wider apart (x * FX), and the features moved to the doll's heights (y * FY + FB).
-    ctx.setTransform(S * this.k * FX, 0, 0, -S * this.k * FY, (FACE.PX / 2) * this.k, (FACE.PY / 2) * this.k - S * this.k * FB);
+    ctx.setTransform(S * this.k, 0, 0, -S * this.k, (FACE.PX / 2) * this.k, (FACE.PY / 2) * this.k);
     return ctx;
   }
-  draw(mk, skin) {
-    if (skin) this.skin = skin;
+  draw(mk) {
     mk = { ...MK_DEFAULT, ...mk };
-    // the face is its own surface: it carries the skin tone under the features (the skin mesh has no face there)
-    paint(this.ctxOf(this.open, this.skin || SKIN_BASE), mk, false);
-    paint(this.ctxOf(this.closed, this.skin || SKIN_BASE), mk, true);
+    paint(this.ctxOf(this.open), mk, false);
+    paint(this.ctxOf(this.closed), mk, true);
     paintRough(this.ctxOf(this.rough), mk);
     this.texOpen.needsUpdate = true; this.texClosed.needsUpdate = true; this.texRough.needsUpdate = true;
   }

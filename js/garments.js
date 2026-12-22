@@ -2,7 +2,7 @@
 // in layers; sleeves and leg tubes follow the limbs; shoes are built on a foot last.
 // Every function returns geometry in the space of the bone it is attached to.
 import * as THREE from 'three';
-import { BODY, torsoBump, frontK, looseAB, LIMB, footInfo, soleY } from './body.js';
+import { BODY, bodyRho as bodyRhoT, HY, HYinv, LIMB, footInfo, soleY } from './body.js';
 import { surf, revolve, tube, merge, ball, xform, torus, smoothPath, Profile, buildGrid, mirrorX } from './geo.js';
 import { TILE, cnv, heartPath, starPath } from './tex.js';
 import { clamp, lerp, smooth, smax } from './util.js';
@@ -12,41 +12,22 @@ export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const F = (v) => (typeof v === 'function' ? v : () => v);
 const wrap = (p) => ((p % TAU) + TAU) % TAU;
 
-// ---------- body cross-section in polar form (phi = 0 is the front, +x is her left) ----------
+// ---------- body cross-section (design heights; the table is in body.js) ----------
 const DY = 0.0025, NYL = 601;
-const AB = new Map();
-function abLut(loose) {
-  const key = Math.round(clamp(loose, 0, 1) * 20);
-  let t = AB.get(key);
-  if (!t) {
-    t = { a: new Float32Array(NYL), b: new Float32Array(NYL) };
-    for (let i = 0; i < NYL; i++) { const [a, b] = looseAB(i * DY, key / 20); t.a[i] = a; t.b[i] = b; }
-    AB.set(key, t);
-  }
-  return t;
-}
-function ab(y, loose) {
-  const t = abLut(loose), f = clamp(y / DY, 0, NYL - 1.001), i = Math.floor(f), k = f - i;
-  return [lerp(t.a[i], t.a[i + 1], k), lerp(t.b[i], t.b[i + 1], k)];
-}
-export function bodyRho(y, phi, loose = 0) {
-  const [a, b0] = ab(y, loose), c = Math.cos(phi), s = Math.sin(phi);
-  const b = c > 0 ? b0 * lerp(1, frontK(y), smooth(0.78, 0.84, y)) : b0;
-  const r = 1 / Math.sqrt((s / a) ** 2 + (c / b) ** 2);
-  if (y < 0.79) return r;
-  const tb = torsoBump(y, phi, loose) * smooth(0.79, 0.83, y);
-  return r + (c >= 0 ? tb : -tb);
-}
-
-// Arc length down the body outline, so rows are spaced evenly over the shoulders too.
-const SL = (() => {
-  const s = new Float32Array(NYL), rr = (y) => { const [a, b] = ab(y, 0); return (a + b) / 2; };
+export const bodyRho = bodyRhoT;
+// Arc length down the body outline (mean radius), so rows are spaced evenly over the shoulders too.
+let SLT = null;
+function arcTable() {
+  if (SLT) return SLT;
+  const s = new Float32Array(NYL), rr = (y) => { let m = 0; for (let k = 0; k < 16; k++) m += bodyRhoT(y, (k / 16) * TAU); return m / 16; };
   let acc = 0;
   for (let i = NYL - 2; i >= 0; i--) { acc += Math.hypot(DY, rr(i * DY) - rr((i + 1) * DY)); s[i] = acc; }
+  SLT = s;
   return s;
-})();
-function sOfY(y) { const f = clamp(y / DY, 0, NYL - 1.001), i = Math.floor(f), k = f - i; return lerp(SL[i], SL[i + 1], k); }
+}
+function sOfY(y) { const SL = arcTable(), f = clamp(y / DY, 0, NYL - 1.001), i = Math.floor(f), k = f - i; return lerp(SL[i], SL[i + 1], k); }
 function yOfS(v) {
+  const SL = arcTable();
   if (v >= SL[0]) return 0;
   if (v <= 0) return (NYL - 1) * DY;
   let lo = 0, hi = NYL - 1;
@@ -158,10 +139,12 @@ function jointPair(A, B, L, w = 0.028, k = 0.006) {
   return { a: new Profile(pts), b: new Profile(pts.map(([y, r]) => [y + L, r])), L, end: -pts[pts.length - 1][0] };
 }
 const LEGJ = jointPair(TH, SN, BODY.thigh), ARMJ = jointPair(UP, FO, BODY.upper);
+// Sleeve ends were set for the old arms (upper .255 m, forearm .225 m): scale them to the doll's arms.
+const SU = BODY.upper / 0.255, SF = BODY.fore / 0.225;
 const inset = (d, L, e0, e1) => 0.0022 * (1 - smooth(L + e0, L + e1, d));
 export function sleeve(o = {}) {
   const { len = 'short', off = 0.006, puff = 0, bell = 0, loose = 0, start = 0, cuff = 0 } = o;
-  const upEnd = { cap: -0.035, short: -0.1, elbow: -0.22, three: -0.272, long: -0.272 }[len] ?? -0.1;
+  const upEnd = -(({ cap: 0.035, short: 0.1, elbow: 0.22, three: 0.272, long: 0.272 }[len] ?? 0.1) * SU);
   const res = {};
   const shortish = len === 'cap' || len === 'short';
   const J = ARMJ;
@@ -170,15 +153,18 @@ export function sleeve(o = {}) {
     flare: (v) => loose * 0.007 + puff * Math.pow(Math.sin(Math.PI * clamp(v * 1.06, 0, 1)), 0.75) + (shortish ? 0.006 * v * v + bell * v * v : 0) + (len === 'elbow' ? bell * v * v : 0),
   });
   if (len === 'three' || len === 'long') {
-    const end = len === 'three' ? -0.11 : -0.212;
+    const end = (len === 'three' ? -0.11 : -0.212) * SF;
     res.fore = revolve(J.b, { t0: J.b.tAtY(0.017), t1: J.b.tAtY(end), off, nu: 28, nv: 24, zr: 0.98, flare: (v, y) => loose * 0.007 + bell * v * v * v - cuff * smooth(0.85, 1, v) - inset(J.L - y, J.L, 0.008, 0.022) });
   }
   return res;
 }
 
 // ---------- leg tubes: d = distance down the leg from the hip joint ----------
+// Leg distances in the garments were set for the old legs (thigh .38 m, shin .385 m): map them onto the doll's.
+const legD = (d) => (d >= 0.75 ? 10 : d <= 0.38 ? d * (BODY.thigh / 0.38) : BODY.thigh + (d - 0.38) * (BODY.shin / 0.385));
 export function legTube(o = {}) {
-  const { from = -0.06, to = 0.76, off = 0.006, flare = null, nu = 26, zr = 0.95 } = o;
+  const { off = 0.006, flare = null, nu = 26, zr = 1 } = o;   // round: the thigh is deeper front to back than wide
+  const from = legD(o.from ?? -0.06), to = legD(o.to ?? 0.76);
   const res = {}, J = LEGJ, KN = J.L;
   if (from < KN + 0.01) {
     const t0 = from <= -J.a.at(0).y ? 0 : J.a.tAtY(-from), t1 = J.a.tAtY(-Math.min(to, KN + 0.022));
@@ -196,7 +182,7 @@ const _sm = new THREE.Matrix4(), _sv = new THREE.Vector3(), _sq = new THREE.Quat
 export function stampGeo(env, geo, pos, rot = [0, 0, 0]) {
   _sm.compose(_sv.set(...pos).clone(), _sq.setFromEuler(_se.set(...rot)), _s1);
   const p = geo.attributes.position, n = p.count, Y = new Float32Array(n), P = new Float32Array(n), R = new Float32Array(n);
-  for (let i = 0; i < n; i++) { _sv.fromBufferAttribute(p, i).applyMatrix4(_sm); Y[i] = _sv.y; P[i] = Math.atan2(_sv.x, _sv.z); R[i] = Math.hypot(_sv.x, _sv.z); }
+  for (let i = 0; i < n; i++) { _sv.fromBufferAttribute(p, i).applyMatrix4(_sm); Y[i] = HYinv(_sv.y); P[i] = Math.atan2(_sv.x, _sv.z); R[i] = Math.hypot(_sv.x, _sv.z); }
   const idx = geo.index.array, D = env.D, dP = TAU / env.NP, wp = (x) => x - TAU * Math.round(x / TAU);
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t], b = idx[t + 1], c = idx[t + 2], pa = P[a], pb = pa + wp(P[b] - pa), pc = pa + wp(P[c] - pa);

@@ -1,7 +1,7 @@
 // The wardrobe: every item, its default colourway, style tags and how its geometry is built.
 // build(ctx) returns parts: { geo, mat, bone, pair, upright, pivot }.
 import * as THREE from 'three';
-import { BODY, HEAD, LIMB, POSE, footInfo, soleY } from './body.js';
+import { BODY, HEAD, LIMB, POSE, footInfo, soleY, LOBE as LOBE_POS } from './body.js';
 import {
   TAU, V3, shell, pleats, folds, aline, trim, sleeve, legTube, lastShape, soleGeo, heelGeo, bowGeo, buttonGeo, onBody, rbox, shapeGeo,
   stampGeo, neckLoop, drapePath, strap, beads, chain, merge, ball, xform, torus, tube, revolve, Profile, surf, mirrorX, smoothPath,
@@ -33,7 +33,7 @@ function legs(o, mat = 'main', track = true, env = null) {
   const to = o.to ?? 0.76;
   if (track && to > 0.4) { let m = 0; for (let d = Math.max(0.4, o.from ?? 0); d <= to; d += 0.04) m = Math.max(m, o.flare ? o.flare(d) : 0); BUILD.legR = Math.max(BUILD.legR, (o.off || 0) + m); }
   const l = legTube(o);
-  if (env && l.thigh) for (const [s, sx] of [['L', 1], ['R', -1]]) stampGeo(env, l.thigh, [BODY.hipX * sx, BODY.hipY, 0], POSE.stand.j['hip' + s]);
+  if (env && l.thigh) for (const [s, sx] of [['L', 1], ['R', -1]]) stampGeo(env, l.thigh, [BODY.hipX * sx, BODY.hipY, BODY.hipZ], POSE.stand.j['hip' + s]);
   return [pt(l.thigh, mat, 'hip', true), pt(l.shin, mat, 'kn', true)];
 }
 const btnRow = (env, ys, phi = 0, r = 0.0048) => merge(ys.map((y) => onBody(env, buttonGeo(r), y, phi, 0.002)));
@@ -505,7 +505,7 @@ const HAIRACC = [
 ];
 
 // ============================== EARRINGS (skull space, left side mirrored) ==============================
-const LOBE = V3(0.099, -0.036, -0.008);
+const LOBE = V3(...LOBE_POS);
 const pair = (g) => merge([g, mirrorX(g)]);
 const EAR = [
   item('pearl', 'ear', '珍珠耳環', ['elegant', 'french', 'office'], { c1: '#fbf3ea', c2: '#e8c46a' }, () => [pt(pair(ball(0.0062, 0.0062, 0.0062, LOBE.x + 0.002, LOBE.y - 0.002, LOBE.z, 14)), 'main', 'skull')], { solid: 'pearl' }),
@@ -529,7 +529,7 @@ const EAR = [
 const NECK = [
   item('pearls', 'neck', '珍珠項鍊', ['elegant', 'french', 'office', 'luxe'], { c1: '#fbf3ea', c2: '#e8c46a' }, ({ env }) => [pt(beads(neckLoop(env, 1.372, 1.255, 0.0075, 140), 0.0052), 'main')], { solid: 'pearl' }),
   item('choker', 'neck', '絲絨頸鍊', ['cool', 'y2k', 'party', 'retro'], { c1: '#1d1a1c', c2: '#e9c77b', fin: 'velvet' }, () => [
-    pt(torus(0.0405, 0.0052, 0, 1.403, -0.002, Math.PI / 2, 0, 0, 48), 'main'), pt(xform(shapeGeo('heart', 0.0068, 0.003), { p: [0, 1.386, 0.047] }), 'metal')]),
+    pt(torus(0.038, 0.0052, 0, 1.352, -0.002, Math.PI / 2, 0, 0, 48), 'main'), pt(xform(shapeGeo('heart', 0.0068, 0.003), { p: [0, 1.337, 0.046] }), 'metal')]),   // on the neck (the new neck is under the chin at 1.37)
   item('heartneck', 'neck', '愛心項鍊', ['sweet', 'cute', 'casual'], { c1: '#e9c77b', c2: '#ff7aa2' }, ({ env }) => {
     const p = env.at(1.224, 0, 0.008);
     return [pt(chain(neckLoop(env, 1.37, 1.235, 0.005, 140), 0.001), 'main'), pt(xform(shapeGeo('heart', 0.011, 0.0045), { p: [p.x, p.y, p.z] }), 'gem')];

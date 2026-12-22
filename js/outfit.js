@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { ITEM, resetBuild } from './items.js';
 import { Env, shoeMask } from './garments.js';
 import { clothMat, applyCloth, solidMat, setSolid, netAlpha, releaseCloth } from './tex.js';
-import { footSkinGeo, createRig, snapPose } from './body.js';
+import { footSkinGeo, createRig, snapPose, HY, HYslope } from './body.js';
 
 const SOLID_KEYS = { metal: ['metal', '#e9c77b'], silver: ['metal', '#d9dde3'], pearl: ['pearl', '#fbf3ea'], leaf: ['matte', '#6f9a5a'], black: ['matte', '#1d1b1e'], lens: ['glass', '#ffffff'] };
 const CLOTH = new Set(['main', 'acc', 'mainMask']);
@@ -64,6 +64,25 @@ export function buildOrder(items) {
   return o;
 }
 
+// Garments are built in design heights (the old body's landmarks). Parts on the body bone are moved to the doll's
+// heights once, here; normals follow the stretch.
+function warpToGame(geo) {
+  if (geo.userData.warped) return;
+  geo.userData.warped = true;
+  const p = geo.attributes.position, n = geo.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    p.setY(i, HY(y));
+    if (n) {
+      const nx = n.getX(i), ny = n.getY(i) / HYslope(y), nz = n.getZ(i), L = Math.hypot(nx, ny, nz) || 1;
+      n.setXYZ(i, nx / L, ny / L, nz / L);
+    }
+  }
+  p.needsUpdate = true;
+  if (n) n.needsUpdate = true;
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+}
 const _q = new THREE.Quaternion(), _r = new THREE.Quaternion();
 export class Dresser {
   constructor(rig) { this.rig = rig; this.slots = {}; this.upright = []; this.lift = 0; }
@@ -88,6 +107,7 @@ export class Dresser {
     try { parts = it.build({ env }).filter(Boolean); } catch (e) { console.error('build failed', it.id, e); return; }
     const sp = { c1: spec.c1 || it.c1, c2: spec.c2 || it.c2, pat: spec.pat || it.pat, fin: spec.fin || it.fin };
     const { M, get } = matSet({ ...it, c1: sp.c1, c2: sp.c2 });
+    for (const p of parts) if (p.bone === 'body' && !p.pair) warpToGame(p.geo);
     const nodes = [], geos = new Set();
     for (const p of parts) {
       const mat = get(p.mat, p.mask), bones = p.pair ? [this.rig[p.bone + 'L'], this.rig[p.bone + 'R']] : [this.rig[p.bone] || this.rig.body];

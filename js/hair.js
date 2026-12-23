@@ -358,7 +358,8 @@ export function buildHair(styleId, bangsId, colors) {
       if (ties.length === 2) for (const t of ties) tieLocks(L, t, { count: 22, filter: (r) => Math.sign(r.x || 0.001) === Math.sign(t.x) });
       // a single side braid must not drag hair from the far side across the face
       else tieLocks(L, ties[0], { count: 30, filter: S === 'sidebraid' ? (r) => r.x > -0.015 || r.z < -0.025 : null });
-      frameLocks(L, { len: S === 'pony' || S === 'bun' ? 0.15 : 0.13, stopY: -0.085, n: 1, opts: { inward: 0.014, w: 0.019 } });
+      // set back past the eyes, so a turned head doesn't show a lock across one
+      frameLocks(L, { len: S === 'pony' || S === 'bun' ? 0.15 : 0.13, stopY: -0.085, n: 1, ph: 0.92, opts: { inward: 0.004, w: 0.018 } });
       anchors.ties = ties.map((t) => t.clone());
       for (const t of ties) {
         if (S === 'pony') tail(L, t, V(0, 0.35, -1), { count: 16, len: 0.36, w: 0.035, depth: 0.011, root: 0.012, spread: 0.1, opts: { wave: 0.005 }, bias: (p, d) => { if (p.y < -0.05) d.z -= 0.02; } });

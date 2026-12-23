@@ -2,7 +2,7 @@
 
 手機就能玩的紙娃娃換裝與化妝遊戲。搭配髮型、妝容、衣服與配件，挑戰每日主題、拿造型評分，再把造型卡或造型代碼分享給朋友。
 
-這是 `2d-paperdoll` 分支上的試作版；`main` 分支和正式網站 https://kwchenm.github.io/glam360/ 仍是 3D 版。
+正式網站 https://kwchenm.github.io/glam360/ 即為這個版本。
 
 ## 特色
 

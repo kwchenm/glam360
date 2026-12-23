@@ -346,11 +346,11 @@ const LEGWEAR = [
     const s = shell(env, { top: 1.0, hem: (p) => 0.777 - 0.025 * Math.pow(A(Math.sin(p)), 1.5), off: 0.0018, gap: 0.0008, nv: 16 });
     return [pt(s.geo), pt(sockFoot(), 'main', 'an', true), ...L];
   }),
-  item('fishnet', 'legwear', '網襪', ['cool', 'y2k', 'party'], { c1: '#1d1a1c', c2: '#1d1a1c' }, ({ env }) => {
-    const L = legs({ from: -0.06, to: 0.79, off: 0.0018 }, 'main', true, env);
-    const s = shell(env, { top: 1.0, hem: (p) => 0.777 - 0.025 * Math.pow(A(Math.sin(p)), 1.5), off: 0.0018, gap: 0.0008, nv: 16 });
-    return [pt(s.geo), pt(sockFoot(), 'main', 'an', true), ...L];
-  }, { alpha: 'net', noPat: true }),
+  // keeps the old id 'fishnet' so shared looks still open
+  item('fishnet', 'legwear', '蝴蝶結長襪', ['cute', 'y2k', 'party'], { c1: '#ffffff', c2: '#ff5f95' }, () => [
+    pt(sockFoot(), 'main', 'an', true), ...legs({ from: 0.43, to: 0.79, off: 0.0028 }),
+    pt(bowGeo(1.5).translate(0, -0.066, 0.056), 'acc', 'kn', true),
+  ]),
   item('loose', 'legwear', '泡泡襪', ['y2k', 'school'], { c1: '#ffffff', c2: '#ffffff', fin: 'knit' }, () => [pt(sockFoot(), 'main', 'an', true), ...legs({ from: 0.45, to: 0.79, off: 0.004, flare: (d) => 0.006 + 0.012 * smooth(0.48, 0.62, d) * Math.pow(A(Math.sin((d - 0.45) * 46)), 0.7) + 0.004 * smooth(0.5, 0.75, d) })]),
   item('warmer', 'legwear', '暖腿套', ['ballet', 'winter', 'y2k'], { c1: '#f2c4cf', c2: '#ffffff', fin: 'knit' }, () => legs({ from: 0.44, to: 0.74, off: 0.006, flare: (d) => 0.006 + 0.007 * Math.pow(A(Math.sin((d - 0.44) * 40)), 0.7) })),
 ];
@@ -369,6 +369,8 @@ function shoeParts(o) {
   if (shaft != null) {
     const sOff = Math.max(0.008, BUILD.legR + 0.004);
     parts.push(...legs({ from: shaft, to: 0.79, off: sOff, flare: (d) => shaftFlare * smooth(0.78, shaft, d) }, 'main', false));
+    // closes the gap between the shaft and the foot of the boot
+    parts.push(pt(new THREE.CylinderGeometry(0.0308, 0.0298, 0.044, 24, 1, true).translate(0, -0.023, 0), 'main', 'an', true));
   }
   return parts;
 }

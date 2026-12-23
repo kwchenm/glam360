@@ -122,10 +122,12 @@ export function footShape({ H = 0, P = 0, toe = 'round', off = 0, top = 1, len =
   const F = footInfo(toe, len);
   return surf((th, v) => {
     const s = 0.5 - 0.5 * Math.cos(Math.PI * v);
-    const w = F.w(s) + off, h = F.h(s) * top + off * 2, yb = soleY(s, H, P) - off;
+    // the ends close to a rounded point, or the foot shows through the tip of the shoe
+    const k = Math.min(1, Math.sqrt(Math.min(s, 1 - s) / 0.012));
+    const w = (F.w(s) + off) * k, h0 = F.h(s) * top + off * 2, h = h0 * k, yb = soleY(s, H, P) - off;
     const sn = Math.sin(th), cs = Math.cos(th);
     const x = w * Math.sign(sn) * Math.pow(Math.abs(sn), 0.8);
-    const yc = yb + h / 2, y = yc + (h / 2) * Math.sign(cs) * Math.pow(Math.abs(cs), cs < 0 ? 0.25 : 0.9);
+    const yc = yb + h0 / 2, y = yc + (h / 2) * Math.sign(cs) * Math.pow(Math.abs(cs), cs < 0 ? 0.25 : 0.9);
     return [x, y, F.z(s), th / (Math.PI * 2) + 0.5, s];
   }, nu, nv, { flip: true });
 }
@@ -134,7 +136,41 @@ export function footShape({ H = 0, P = 0, toe = 'round', off = 0, top = 1, len =
 export function skinMaterial() {
   const m = new THREE.MeshPhysicalMaterial({ color: '#f6d7c6', roughness: 0.55, sheen: 0.55, sheenRoughness: 0.55, vertexColors: true });
   m.sheenColor.set('#ffd8d0');
+  m.onBeforeCompile = baseLayerShader;
   return m;
+}
+
+// The doll always wears a one-piece (strapless top and shorts), in their own colour whatever the skin
+// tone. `base` holds 1 + distance inside their edge (absent, so 0, on head and feet).
+const BASE_COLORS = { uBase: { value: new THREE.Color('#c3d6f7') }, uTrim: { value: new THREE.Color('#ffffff') } };
+function baseLayerShader(shader) {
+  Object.assign(shader.uniforms, BASE_COLORS);
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float base;\nvarying float vBase;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBase = base - 1.0;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec3 uBase;\nuniform vec3 uTrim;\nvarying float vBase;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    float aa = max(fwidth(vBase), 1e-5);
+    float cover = clamp(0.5 + vBase / aa, 0.0, 1.0);
+    float inner = clamp(0.5 + (vBase - 0.0045) / aa, 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(uTrim, uBase, inner), cover);
+  }`);
+}
+// How far inside the base layer each vertex of the body lies (rest pose, metres).
+function baseLayer(d, bones) {
+  const n = d.pos.length / 3, out = new Float32Array(n);
+  const arm = bones.map((b) => /^(sh|el|wr)/.test(b));
+  for (let i = 0; i < n; i++) {
+    const x = Math.abs(d.pos[i * 3]), y = d.pos[i * 3 + 1], z = d.pos[i * 3 + 2];
+    let armW = 0;
+    for (let k = 0; k < 4; k++) if (arm[d.si[i * 4 + k]]) armW += d.sw[i * 4 + k] / 255;
+    const scoop = z > 0 ? 0.022 : 0.006, top = 0.638 - scoop * Math.max(0, 1 - (x / 0.065) ** 2);
+    const legs = y - 0.318;
+    out[i] = 1 + Math.min(legs, top - y, (0.4 - armW) * 0.08);
+  }
+  return new THREE.BufferAttribute(out, 1);
 }
 function whiteColors(g) {
   if (!g.attributes.color) { const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
@@ -158,6 +194,7 @@ function skinGeos() {
     return g;
   };
   const bg = base(body);
+  bg.setAttribute('base', baseLayer(body, ASSET.skin.bones));
   bg.setAttribute('skinIndex', attr(Uint8Array, body.si, 4));
   bg.setAttribute('skinWeight', attr(Uint8Array, body.sw, 4, true));
   const hg = base(head);
@@ -168,11 +205,29 @@ function skinGeos() {
   return (SKIN_GEO = { body: bg, head: hg });
 }
 
+const FOOT_CACHE = new Map();
+// Bare foot on the design body for a given heel height H and platform P.
+export function footSkinGeo(H = 0, P = 0) {
+  const key = H.toFixed(3) + '|' + P.toFixed(3);
+  if (FOOT_CACHE.has(key)) return FOOT_CACHE.get(key);
+  const g = footShape({ H, P }), pos = g.attributes.position, c = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) c.set(tint(0.35 * smooth(0.08, 0.15, pos.getZ(i))), i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  FOOT_CACHE.set(key, g);
+  return g;
+}
+
+// A short round ankle that joins a foot to the leg above it (ankle space, chibi size).
+export function ankleStub(r = 0.0338) {
+  const g = new THREE.CylinderGeometry(r, r - 0.003, 0.056, 24, 1, true);
+  g.scale(1, 1, 1.03); g.translate(0, -0.02, 0);
+  return g;
+}
 const FEET = new Map();
 // Bare foot on the chibi for a given heel height H and platform P.
 export function chibiFootGeo(H = 0, P = 0) {
   const key = H.toFixed(3) + '|' + P.toFixed(3);
-  if (!FEET.has(key)) { const g = footSkinGeo(H, P).clone(); warpGeometry(g, warpFoot); FEET.set(key, g); }
+  if (!FEET.has(key)) { const g = footSkinGeo(H, P).clone(); warpGeometry(g, warpFoot); FEET.set(key, merge([g, whiteColors(ankleStub())])); }
   return FEET.get(key);
 }
 
@@ -214,9 +269,24 @@ export function createRig({ body = true, head = true, skin = null, faceMat = nul
     const m = new THREE.Mesh(skinGeos().head, faceMat ? [mat, faceMat] : mat);
     rig.skull.add(m); rig.skin.head = m;
   }
+  // the little heart between her hands in the 比愛心 pose
+  if (body) { rig.heart = new THREE.Mesh(heartGeo(), HEART_MAT); rig.heart.position.set(0, 0.708, 0.238); rig.heart.visible = false; rig.body.add(rig.heart); }
   rig.mat = mat;
   rig.cur = {}; // smoothed joint angles
   return rig;
+}
+
+const HEART_MAT = new THREE.MeshPhysicalMaterial({ color: '#ff4f86', roughness: 0.25, clearcoat: 1, emissive: '#70102c', emissiveIntensity: 0.35 });
+let HEART = null;
+function heartGeo() {
+  if (HEART) return HEART;
+  const s = new THREE.Shape(), r = 0.052;
+  s.moveTo(0, -r * 0.9);
+  s.bezierCurveTo(-r * 1.3, r * 0.1, -r * 0.6, r, 0, r * 0.35);
+  s.bezierCurveTo(r * 0.6, r, r * 1.3, r * 0.1, 0, -r * 0.9);
+  HEART = new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 4, curveSegments: 24 });
+  HEART.translate(0, 0, -0.004);
+  return HEART;
 }
 
 // ---- poses: joint -> [x, y, z] (shoulders use XZY order) ----
@@ -229,22 +299,32 @@ const P = (o) => ({ ...P0, ...o });
 export const POSES = [
   { id: 'stand', name: '自然站姿', j: P({}) },
   { id: 'hip', name: '叉腰', j: P({ shL: [0.25, -1.35, 0.72], shR: [0.25, 1.35, -0.72], elL: [-1.9, 0, 0], elR: [-1.9, 0, 0], wrL: [0, 0, 0.2], wrR: [0, 0, -0.2], head: [0.02, 0.12, -0.07], hipL: [0, 0, 0.02], hipR: [0, 0, 0.07], body: [0, 0, 0.02] }) },
-  { id: 'wave', name: '打招呼', j: P({ shR: [0, 0.4, -2.55], elR: [-0.95, 0, 0], wrR: [0, 0, 0.2], head: [0.02, -0.1, -0.1], hipR: [0, 0, 0.06], knL: [0.05, 0, 0] }) },
+  { id: 'wave', name: '打招呼', j: P({ shR: [0.61, -1.51, -1.81], elR: [-0.99, 0, 0], wrR: [0, 0, 0.2], head: [0.02, -0.1, -0.1], hipR: [0, 0, 0.06], knL: [0.05, 0, 0] }) },
   { id: 'walk', name: '走秀', j: P({ hipL: [-0.2, 0, -0.04], knL: [0.14, 0, 0], hipR: [0.12, 0, 0.02], knR: [0.06, 0, 0], shL: [0.18, 0, 0.12], shR: [-0.2, 0, -0.12], body: [0, 0.08, 0], head: [0, -0.1, 0.02] }) },
-  { id: 'cute', name: '可愛', j: P({ shL: [-0.35, -0.55, 0.08], shR: [-0.35, 0.55, -0.08], elL: [-1.05, 0, 0], elR: [-1.05, 0, 0], head: [0.05, 0.05, 0.16], hipL: [0, 0, -0.07], hipR: [0, 0, 0.07], knL: [0.18, 0, 0], body: [0, 0, -0.02] }) },
-  { id: 'heart', name: '比愛心', j: P({ shL: [0, -0.9, 2.65], shR: [0, 0.9, -2.65], elL: [-1.7, 0, 0], elR: [-1.7, 0, 0], head: [0.06, 0, 0.08] }) },
-  { id: 'think', name: '托腮', j: P({ shR: [-0.75, 0.9, -0.18], elR: [-2.35, 0, 0], wrR: [0.3, 0, 0], shL: [-0.2, -0.9, 0.35], elL: [-1.55, 0, 0], head: [0.06, -0.12, -0.12], hipL: [0, 0, 0.03] }) },
+  // hands under the cheeks, like a flower
+  { id: 'cute', name: '可愛', j: P({ shL: [-1.91, -1.09, 0.24], shR: [-1.91, 1.09, -0.24], elL: [-0.64, 0, 0], elR: [-0.64, 0, 0], head: [0.05, 0.05, 0.12], hipL: [0, 0, -0.07], hipR: [0, 0, 0.07], knL: [0.18, 0, 0], body: [0, 0, -0.02] }) },
+  { id: 'heart', name: '比愛心', j: P({ shL: [-1.13, -1.14, 0.23], shR: [-1.13, 1.14, -0.23], elL: [-1.35, 0, 0], elR: [-1.35, 0, 0], head: [0.06, 0, 0.1] }) },
+  { id: 'think', name: '托腮', j: P({ shR: [-1.5, 0.06, 0.05], elR: [-1.25, 0, 0], wrR: [0.3, 0, 0], shL: [0.25, -1.35, 0.72], elL: [-1.9, 0, 0], wrL: [0, 0, 0.2], head: [0.06, -0.08, -0.1], hipL: [0, 0, 0.03] }) },
 ];
 export const POSE = Object.fromEntries(POSES.map((p) => [p.id, p]));
 
 // Ease every joint toward the target pose and add a little breathing.
 export function animateRig(rig, poseId, t, dt) {
   const tgt = (POSE[poseId] || POSES[0]).j, k = 1 - Math.exp(-dt * 7), lk = rig.legK ?? 1;
+  if (rig.heart) {
+    rig.heart.visible = poseId === 'heart';
+    rig.heartK = rig.heart.visible ? Math.min(1, (rig.heartK || 0) + dt * 3) : 0;
+    rig.heart.scale.setScalar(rig.heartK * (1 + 0.05 * Math.sin(t * 5)));
+  }
   for (const key of Object.keys(P0)) {
     const g = rig[key]; if (!g) continue;
     const cur = rig.cur[key] || (rig.cur[key] = [...tgt[key]]);
     for (let a = 0; a < 3; a++) cur[a] += (tgt[key][a] - cur[a]) * k;
     let [x, y, z] = cur;
+    if (key === 'shL' || key === 'shR') {
+      const s = key === 'shL' ? 1 : -1, el = (rig.cur[key === 'shL' ? 'elL' : 'elR'] || [0])[0];
+      if (s * z > -0.05 && s * z < 0.8 && el > -0.6 && x > -0.3) z = s * Math.max(s * z, rig.armOut ?? 0.2);
+    }
     if (lk !== 1 && (key[0] === 'h' && key[1] === 'i' || key[0] === 'k')) { const b = P0[key]; x = b[0] + (x - b[0]) * lk; z = b[2] + (z - b[2]) * lk; }
     if (key === 'head') { x += 0.012 * Math.sin(t * 0.9 + 1); z += 0.012 * Math.sin(t * 0.55); }
     if (key === 'shL') z += 0.012 * Math.sin(t * 1.7);

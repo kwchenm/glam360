@@ -1,7 +1,8 @@
 // Glam360 game screen: the turntable doll, the dressing panel, the daily challenge, the closet and sharing.
 import * as THREE from 'three';
 import { Stage, BGS } from './stage.js';
-import { createRig, animateRig, POSES } from './body.js';
+import { createRig, animateRig, skinMaterial, POSES } from './body.js';
+import { loadAssets } from './assets.js';
 import { FacePainter, OPT, PALETTE, makeupPreview } from './face.js';
 import { buildHair, recolorHair, HAIR_STYLES, BANGS, HAIR_COLORS, STREAKS } from './hair.js';
 import { Dresser } from './outfit.js';
@@ -86,9 +87,9 @@ const MK_COLORS = {
 const HAIR_TABS = [['style', '髮型'], ['bangs', '瀏海'], ['color', '髮色'], ['streak', '挑染']];
 const CAMS = [['full', '全身'], ['upper', '半身'], ['face', '臉部特寫'], ['feet', '鞋子特寫']];
 const POP_AT = {
-  top: [0, 1.15, 0.12], bottom: [0, 0.75, 0.12], dress: [0, 0.95, 0.14], outer: [0, 1.1, 0.14], shoes: [0, 0.08, 0.12], legwear: [0, 0.35, 0.1],
-  hat: [0, 1.7, 0.06], hairacc: [0, 1.64, 0.04], ear: [0, 1.47, 0.06], neck: [0, 1.33, 0.12], glasses: [0, 1.5, 0.14], bag: [0.18, 0.85, 0.1],
-  hair: [0, 1.55, 0.08], face: [0, 1.48, 0.14], all: [0, 1.0, 0.12],
+  top: [0, 0.66, 0.14], bottom: [0, 0.42, 0.14], dress: [0, 0.54, 0.16], outer: [0, 0.64, 0.16], shoes: [0, 0.07, 0.16], legwear: [0, 0.22, 0.12],
+  hat: [0, 1.38, 0.14], hairacc: [0, 1.3, 0.16], ear: [0.24, 0.99, 0.08], neck: [0, 0.76, 0.14], glasses: [0, 1.01, 0.3], bag: [0.22, 0.46, 0.14],
+  hair: [0, 1.25, 0.22], face: [0, 0.99, 0.28], all: [0, 0.66, 0.16],
 };
 
 // ---------- state ----------
@@ -113,7 +114,8 @@ function fail(e) {
 function start(data) {
   stage = new Stage($('#stage'));
   face = new FacePainter(1);
-  faceMat = new THREE.MeshStandardMaterial({ map: face.texOpen, transparent: true, roughnessMap: face.texRough, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false, emissive: '#ffffff', emissiveMap: face.texOpen, emissiveIntensity: 0.12 });
+  // the face picture already carries the skin colour, so its material stays white
+  faceMat = skinMaterial(); faceMat.color.set('#ffffff'); faceMat.map = face.texOpen;
   rig = createRig({ faceMat });
   stage.turn.add(rig.root);
   dresser = new Dresser(rig);
@@ -166,7 +168,7 @@ function blink(dt) {
   blinkT -= dt;
   if (blinkT <= 0) { setEyes(true); blinking = 0.12; blinkT = 2 + Math.random() * 3.5; }
 }
-function setEyes(closed) { const t = closed ? face.texClosed : face.texOpen; faceMat.map = t; faceMat.emissiveMap = t; }
+function setEyes(closed) { faceMat.map = closed ? face.texClosed : face.texOpen; }
 // Lower the resolution on phones that cannot keep up.
 function perf(dt) {
   pT += dt; pN++; if (dt > 0.034) pSlow++;
@@ -190,7 +192,7 @@ const idsOf = (x) => Object.entries(x.items).map(([k, v]) => k + ':' + v.id).sor
 // Change only what differs between two looks, so colour tweaks never rebuild clothes.
 function applyDiff(a, b) {
   if (!a || a.skin !== b.skin) rig.mat.color.set(b.skin);
-  if (!a || JSON.stringify(a.mk) !== JSON.stringify(b.mk)) face.draw(b.mk);
+  if (!a || a.skin !== b.skin || JSON.stringify(a.mk) !== JSON.stringify(b.mk)) face.draw(b.mk, b.skin);
   const shape = !a || a.hair.style !== b.hair.style || a.hair.bangs !== b.hair.bangs;
   if (shape) rebuildHair();
   else if (a.hair.base !== b.hair.base || a.hair.tip !== b.hair.tip || a.hair.streak !== b.hair.streak) recolorHair(hair, hairColors(b.hair));
@@ -722,4 +724,4 @@ const SFX = {
 function sfx(n) { if (muted || !SFX[n]) return; try { SFX[n](); } catch { /* audio is optional */ } }
 
 // Every module-level binding above is initialised by now, so the game can start.
-boot((data) => { try { start(data || {}); } catch (e) { fail(e); } });
+boot((data) => { loadAssets().then(() => start(data || {})).catch(fail); });

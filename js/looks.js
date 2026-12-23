@@ -301,7 +301,7 @@ const PALETTES = [
   { name: '紅毯', tags: ['party', 'luxe', 'elegant'], c: ['#c8304a', '#1d1a1c', '#e9c77b', '#2a2f5a', '#ffffff'] },
   { name: '東方', tags: ['chinese', 'elegant'], c: ['#b8243a', '#e9c77b', '#f4c4d4', '#1d1614', '#ffffff'] },
 ];
-const THEME_PATS = { school: ['plaid', 'gingham'], french: ['stripe', 'dots'], sweet: ['dots', 'floral', 'heart', 'gingham'], cute: ['heart', 'dots', 'star'], xmas: ['plaid', 'star'], y2k: ['heart', 'star', 'leopard'], beach: ['floral', 'stripe'], forest: ['floral', 'gingham'], office: ['vstripe', 'hound'], chinese: ['peony'], retro: ['dots', 'argyle', 'hound'], cool: ['leopard'], luxe: ['argyle', 'hound'], winter: ['cable', 'argyle'] };
+const THEME_PATS = { school: ['plaid', 'gingham'], french: ['stripe', 'dots'], sweet: ['dots', 'floral', 'heart', 'gingham', 'bow', 'berry'], cute: ['heart', 'dots', 'star', 'cat', 'cloud', 'bow', 'berry'], xmas: ['plaid', 'star'], y2k: ['heart', 'star', 'leopard'], beach: ['floral', 'stripe'], forest: ['floral', 'gingham'], office: ['vstripe', 'hound'], chinese: ['peony'], retro: ['dots', 'argyle', 'hound'], cool: ['leopard'], luxe: ['argyle', 'hound'], winter: ['cable', 'argyle'] };
 export function randomLook(seed = Date.now(), themeId = null) {
   const R = rng(seed >>> 0), pick = (a) => a[Math.floor(R() * a.length)];
   const theme = THEME[themeId] || pick(THEMES);

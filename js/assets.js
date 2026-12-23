@@ -1,6 +1,6 @@
 // Everything loaded before the game starts: the Blender-built skin, the face art
 // and the fabric tiles (both drawn with Gemini).
-export const ASSET = { skin: null, eyes: null, eyeInfo: null, mouths: null, mouthInfo: null, stickers: null, stickerInfo: null, tiles: {} };
+export const ASSET = { skin: null, eyes: null, lids: null, eyeInfo: null, mouths: null, mouthInfo: null, tiles: {} };
 export const TILES = ['stripe', 'vstripe', 'plaid', 'gingham', 'hound', 'dots', 'floral', 'heart', 'star', 'leopard', 'argyle', 'peony', 'cable', 'straw', 'bow', 'berry', 'cloud', 'cat'];
 
 const url = (p) => new URL(`../assets/${p}`, import.meta.url).href;
@@ -39,12 +39,12 @@ function stencil(im) {
 let pending = null;
 export function loadAssets() {
   pending = pending || (async () => {
-    const [skin, eyes, eyeInfo, mouths, mouthInfo, stickers, stickerInfo] = await Promise.all([
-      get('chibi.bin', 'arrayBuffer'), image('face/eyes.webp'), get('face/eyes.json', 'json'),
-      image('face/mouths.webp'), get('face/mouths.json', 'json'), image('face/stickers.webp'), get('face/stickers.json', 'json'),
+    const [skin, eyes, lids, eyeInfo, mouths, mouthInfo] = await Promise.all([
+      get('chibi.bin', 'arrayBuffer'), image('face/eyes.webp'), image('face/lids.webp'), get('face/eyes.json', 'json'),
+      image('face/mouths.webp'), get('face/mouths.json', 'json'),
     ]);
     await Promise.all(TILES.map(async (n) => { ASSET.tiles[n] = stencil(await image(`patterns/${n}.png`)); }));
-    Object.assign(ASSET, { skin: parseSkin(skin), eyes, eyeInfo, mouths, mouthInfo, stickers, stickerInfo });
+    Object.assign(ASSET, { skin: parseSkin(skin), eyes, lids, eyeInfo, mouths, mouthInfo });
   })();
   return pending;
 }

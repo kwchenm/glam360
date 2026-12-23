@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import { ITEM, resetBuild } from './items.js';
 import { Env, shoeMask, bodyRho } from './garments.js';
 import { mapFor, warpGeometry, warpRigid, isSmall, scaleUV } from './warp.js';
+import { merge } from './geo.js';
+import { RIG } from './chibi.js';
 import { clothMat, applyCloth, solidMat, setSolid, netAlpha, releaseCloth } from './tex.js';
-import { chibiFootGeo, createRig, snapPose } from './body.js';
+import { chibiFootGeo, ankleStub, createRig, snapPose } from './body.js';
 
 const SOLID_KEYS = { metal: ['metal', '#e9c77b'], silver: ['metal', '#d9dde3'], pearl: ['pearl', '#fbf3ea'], leaf: ['matte', '#6f9a5a'], black: ['matte', '#1d1b1e'], lens: ['glass', '#ffffff'] };
 const CLOTH = new Set(['main', 'acc', 'mainMask']);
@@ -48,7 +50,11 @@ function disposeMats(M) { for (const [k, m] of Object.entries(M)) { if (CLOTH.ha
 
 // Items are modelled for the design figure; this moves a part onto the chibi.
 function onChibi(p, slot) {
-  const bone = p.bone.replace(/[LR]$/, ''), map = mapFor(bone, slot, bodyRho);
+  const bone = p.bone.replace(/[LR]$/, '');
+  p.geo.computeBoundingBox();
+  // anything on the torso that reaches below the crotch is a skirt or a coat
+  const hangs = bone === 'body' && p.geo.boundingBox.min.y < 0.74 && !isSmall(p.geo);
+  const map = mapFor(bone, slot, bodyRho, hangs);
   if (!map) return p.geo;
   const geo = p.geo.clone();
   p.geo.dispose();
@@ -56,6 +62,7 @@ function onChibi(p, slot) {
   const k = warpGeometry(geo, map);
   if (bone === 'skull') { if (slot !== 'ear') scaleUV(geo, 2, 2); }
   else if (bone !== 'an') scaleUV(geo, 1, Math.max(0.45, Math.min(1, k)));
+  else if (slot === 'legwear') return merge([geo, ankleStub(0.0368)]);   // sock over the ankle
   return geo;
 }
 
@@ -88,7 +95,10 @@ export class Dresser {
     const shoe = items.shoes && ITEM[items.shoes.id] ? ITEM[items.shoes.id].shoe : null;
     resetBuild(shoe, ties);
     const env = new Env();
+    this.side = 0.14;                       // how far the clothes reach out at hand height
     for (const slot of buildOrder(items)) this.buildSlot(slot, ITEM[items[slot].id], items[slot], env);
+    // hanging arms open just enough to clear a wide skirt or coat
+    r.armOut = Math.min(0.75, Math.max(0.2, Math.asin(Math.min(1, Math.max(0, (this.side + 0.024 - RIG.shX) / 0.31)))));
     this.lift = shoe?.lift || 0;
     r.root.position.y = this.lift;
     const fg = chibiFootGeo(shoe?.H || 0, shoe?.P || 0);
@@ -107,6 +117,10 @@ export class Dresser {
       const mat = get(p.mat, p.mask), bones = p.pair ? [this.rig[p.bone + 'L'], this.rig[p.bone + 'R']] : [this.rig[p.bone] || this.rig.body];
       const geo = onChibi(p, it.slot);
       geos.add(geo);
+      if (p.bone === 'body') {
+        const a = geo.attributes.position.array;
+        for (let i = 0; i < a.length; i += 3) if (a[i + 1] > 0.33 && a[i + 1] < 0.46 && Math.abs(a[i + 2]) < 0.06) this.side = Math.max(this.side, Math.abs(a[i]));
+      }
       for (const b of bones) {
         if (!b) continue;
         const mesh = new THREE.Mesh(geo, mat);

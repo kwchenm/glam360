@@ -167,7 +167,8 @@ export function sleeve(o = {}) {
   const J = ARMJ;
   res.up = revolve(J.a, {
     t0: start ? J.a.tAtY(start) : 0, t1: J.a.tAtY(upEnd), off, nu: 28, nv: 24, zr: 0.98,
-    flare: (v) => loose * 0.007 + puff * Math.pow(Math.sin(Math.PI * clamp(v * 1.06, 0, 1)), 0.75) + (shortish ? 0.006 * v * v + bell * v * v : 0) + (len === 'elbow' ? bell * v * v : 0),
+    // looseness fades out at the top, so the sleeve closes over the shoulder
+    flare: (v) => loose * 0.007 * smooth(0, 0.22, v) + puff * Math.pow(Math.sin(Math.PI * clamp(v * 1.06, 0, 1)), 0.75) + (shortish ? 0.006 * v * v + bell * v * v : 0) + (len === 'elbow' ? bell * v * v : 0),
   });
   if (len === 'three' || len === 'long') {
     const end = len === 'three' ? -0.11 : -0.212;
@@ -220,10 +221,11 @@ export function lastShape({ H = 0, P = 0, toe = 'round', off = 0.004, top = 1, l
   const Fi = footInfo(toe, len);
   return surf((th, v) => {
     const s = 0.5 - 0.5 * Math.cos(Math.PI * v);
-    const w = Fi.w(s) + off, h = Fi.h(s) * top + off * 2, yb = soleY(s, H, P) - off;
+    const k = Math.min(1, Math.sqrt(Math.min(s, 1 - s) / 0.012));   // closed ends
+    const w = (Fi.w(s) + off) * k, h0 = Fi.h(s) * top + off * 2, h = h0 * k, yb = soleY(s, H, P) - off;
     const sn = Math.sin(th), cs = Math.cos(th);
     const x = w * Math.sign(sn) * Math.pow(Math.abs(sn), 0.8);
-    const y = yb + h / 2 + (h / 2) * Math.sign(cs) * Math.pow(Math.abs(cs), cs < 0 ? 0.25 : 0.9);
+    const y = yb + h0 / 2 + (h / 2) * Math.sign(cs) * Math.pow(Math.abs(cs), cs < 0 ? 0.25 : 0.9);
     const z = Fi.z(s) - back * (1 - s) ** 3 + off * s ** 3;
     return [x, y, z, th / TAU + 0.5, s];
   }, nu, nv, { flip: true });

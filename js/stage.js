@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clamp, lerp, rng } from './util.js';
 import { cnv, starPath, heartPath } from './tex.js';
+import { image } from './assets.js';
 
 export const BGS = [
   { id: 'blush', name: '粉霧攝影棚', top: '#fbe8ed', bot: '#efc0cc', glow: '#ffffff', pod: '#fff6f8', ring: '#ff8fb3' },
@@ -12,12 +13,20 @@ export const BGS = [
   { id: 'night', name: '紅毯之夜', top: '#240b15', bot: '#4f1a2e', glow: '#ff7aa2', pod: '#3a1525', ring: '#ffd27a', deco: 'stars' },
   { id: 'xmas', name: '聖誕雪夜', top: '#123229', bot: '#2b5a45', glow: '#ffe6aa', pod: '#f6f1ea', ring: '#ff5d5d', deco: 'snow' },
   { id: 'beach', name: '海島度假', top: '#79d0e6', bot: '#fff0d4', glow: '#ffffff', pod: '#fff7ea', ring: '#ffb56b', deco: 'sea' },
+  { id: 'candy', name: '甜點屋', top: '#ffd3e4', bot: '#fff1e6', glow: '#ffffff', pod: '#ffffff', ring: '#ff8fb3' },
 ];
+// Where the floor of each Gemini backdrop (assets/bg) begins, from the bottom of the picture.
+const FLOOR = { blush: 0.37, cream: 0.35, sky: 0.4, sakura: 0.42, night: 0.27, xmas: 0.3, beach: 0.36, candy: 0.36 };
+const PICTURES = new Map();
+function picture(id) {
+  if (!PICTURES.has(id)) PICTURES.set(id, image(`bg/${id}.webp`).catch(() => null));
+  return PICTURES.get(id);
+}
 export const BG = Object.fromEntries(BGS.map((b) => [b.id, b]));
 
 export const FOCUS = {
-  full: { y: 0.8, h: 1.86, w: 0.9 }, upper: { y: 1.2, h: 0.86, w: 0.7 }, face: { y: 1.475, h: 0.36, w: 0.36 },
-  feet: { y: 0.16, h: 0.56, w: 0.6 }, mid: { y: 0.62, h: 1.15, w: 0.8 },
+  full: { y: 0.72, h: 1.64, w: 0.9 }, upper: { y: 1.0, h: 0.86, w: 0.76 }, face: { y: 1.07, h: 0.64, w: 0.62 },
+  feet: { y: 0.13, h: 0.46, w: 0.52 }, mid: { y: 0.5, h: 0.96, w: 0.8 },
 };
 
 function drawBg(c, b) {
@@ -50,13 +59,12 @@ export class Stage {
     s.environment = this.env; s.environmentIntensity = 0.55;
     addLights(s);
     this.bgCanvas = cnv(256, 512);
-    this.bgTex = new THREE.CanvasTexture(this.bgCanvas); this.bgTex.colorSpace = THREE.SRGBColorSpace;
-    s.background = this.bgTex;
+    this.bgTex = new THREE.Texture(); this.bgAspect = 0.5; this.bgFloor = 0.36;
     this.camera = new THREE.PerspectiveCamera(24, 1, 0.05, 40);
     this.turn = new THREE.Group(); s.add(this.turn);
     this.podium = makePodium(); this.turn.add(this.podium.group);
-    this.view = { yaw: 0.35, yawV: 0, pitch: 0.05, dist: 5, ty: 0.8, zoom: 1, lift: 0 };
-    this.want = { pitch: 0.05, ty: 0.8, need: FOCUS.full };
+    this.view = { yaw: 0.35, yawV: 0, pitch: 0.05, dist: 5, ty: 0.72, zoom: 1, lift: 0 };
+    this.want = { pitch: 0.05, ty: 0.72, need: FOCUS.full };
     this.focusId = 'full'; this.autoRotate = false; this.idle = 0;
     this.rect = { x: 0, y: 0, w: 1, h: 1 };
     this.fx = new Sparkles(s);
@@ -65,8 +73,24 @@ export class Stage {
   }
   setBg(id) {
     const b = BG[id] || BGS[0]; this.bgId = b.id;
-    drawBg(this.bgCanvas, b); this.bgTex.needsUpdate = true;
+    drawBg(this.bgCanvas, b); this.useBg(this.bgCanvas, 0.5);   // colours while the picture loads
     this.podium.mat.color.set(b.pod); this.podium.ring.color.set(b.ring);
+    picture(b.id).then((im) => { if (im && this.bgId === b.id) this.useBg(im, FLOOR[b.id] ?? 0.36); });
+  }
+  useBg(source, floor) {
+    this.bgTex.dispose();
+    this.bgTex = new THREE.Texture(source); this.bgTex.colorSpace = THREE.SRGBColorSpace; this.bgTex.needsUpdate = true;
+    this.bgAspect = source.width / source.height; this.bgFloor = floor;
+    this.scene.background = this.bgTex;
+  }
+  // Fill the view with the backdrop without distorting it, its floor close to the doll's feet.
+  fitBg(W, H, tan) {
+    const R = this.rect, F = FOCUS.full;
+    const far = Math.max(F.h / 2 / (tan * (R.h / H)), F.w / 2 / (tan * (W / H) * (R.w / W)));
+    const feet = 1 - (R.y + R.h / 2 + (F.y / (2 * far * tan)) * H) / H;      // from the bottom of the view
+    const va = W / H, rx = va > this.bgAspect ? 1 : va / this.bgAspect, ry = va > this.bgAspect ? this.bgAspect / va : 1;
+    this.bgTex.repeat.set(rx, ry);
+    this.bgTex.offset.set((1 - rx) / 2, clamp(this.bgFloor - (feet + 0.01) * ry, -0.09, 1 - ry));
   }
   setFocus(id) { if (!FOCUS[id]) return; this.focusId = id; this.want.need = FOCUS[id]; this.view.zoom = 1; }
   setRect(x, y, w, h) { this.rect = { x, y, w: Math.max(1, w), h: Math.max(1, h) }; }
@@ -86,6 +110,7 @@ export class Stage {
     }
     const need = this.want.need, k = this.snap ? 1 : 1 - Math.exp(-dt * 6);
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.fitBg(W, H, tan);
     const dH = need.h / 2 / (tan * (R.h / H)), dW = need.w / 2 / (tan * (W / H) * (R.w / W));
     const want = Math.max(dH, dW) * v.zoom;
     v.dist += (want - v.dist) * k;

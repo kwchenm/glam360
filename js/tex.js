@@ -1,14 +1,17 @@
 // Fabric patterns drawn on canvas, procedural normal maps and the material presets.
 import * as THREE from 'three';
 import { mix, shade, rng, lum } from './util.js';
+import { ASSET } from './assets.js';
 
 export const TILE = 0.06; // metres per UV unit used by garment geometry
 
 export const PATTERNS = [
-  ['solid', '素色', 1], ['stripe', '橫條紋', 0.05], ['vstripe', '直條紋', 0.05], ['plaid', '格紋', 0.12],
-  ['gingham', '格子', 0.04], ['hound', '千鳥格', 0.035], ['dots', '圓點', 0.045], ['floral', '碎花', 0.08],
-  ['heart', '愛心', 0.055], ['star', '星星', 0.06], ['leopard', '豹紋', 0.11], ['denim', '丹寧', 0.05],
-  ['argyle', '菱格', 0.08], ['peony', '牡丹', 0.17], ['cable', '麻花', 0.06], ['straw', '草編', 0.035],
+  ['solid', '素色', 1], ['stripe', '橫條紋', 0.06], ['vstripe', '直條紋', 0.06], ['plaid', '格紋', 0.1],
+  ['gingham', '格子', 0.05], ['hound', '千鳥格', 0.06], ['dots', '圓點', 0.07], ['floral', '碎花', 0.13],
+  ['heart', '愛心', 0.1], ['star', '星星', 0.11], ['leopard', '豹紋', 0.11], ['denim', '丹寧', 0.05],
+  ['argyle', '菱格', 0.1], ['peony', '牡丹', 0.17], ['cable', '麻花', 0.08], ['straw', '草編', 0.06],
+  // new ones go at the end: share codes store the position in this list
+  ['bow', '蝴蝶結', 0.1], ['berry', '草莓', 0.1], ['cloud', '雲朵', 0.11], ['cat', '貓咪', 0.11],
 ].map(([id, name, size]) => ({ id, name, size }));
 export const PAT = Object.fromEntries(PATTERNS.map((p) => [p.id, p]));
 
@@ -138,6 +141,29 @@ const PAINT = {
   },
 };
 
+// The fabric tiles drawn with Gemini (assets/patterns) are stencils: the ink takes the
+// second colour over the first. Knit and weave are shading of one colour instead.
+const SHADED = new Set(['cable', 'straw']);
+const INVERTED = new Set(['plaid']);                  // its large pale squares are the base colour
+const BOLD = new Set(['floral', 'heart', 'star', 'peony', 'bow', 'berry', 'cloud', 'cat']);
+const hasPattern = (pat) => !!pat && pat !== 'solid' && !!(ASSET.tiles[pat] || PAINT[pat]);
+function inked(tile, color) {
+  const cv = cnv(tile.width, tile.height), x = cv.getContext('2d');
+  x.drawImage(tile, 0, 0);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, cv.width, cv.height);
+  return cv;
+}
+function paintPattern(ctx, pat, c1, c2, s) {
+  const tile = ASSET.tiles[pat];
+  if (!tile) { PAINT[pat](ctx, c1, c2, s); return; }
+  if (SHADED.has(pat)) { ctx.fillStyle = shade(c1, -0.2); ctx.fillRect(0, 0, s, s); ctx.drawImage(inked(tile, shade(c1, 0.12)), 0, 0, s, s); return; }
+  const flip = INVERTED.has(pat);
+  ctx.fillStyle = flip ? c2 : c1; ctx.fillRect(0, 0, s, s);
+  const ink = inked(tile, flip ? c1 : c2), o = BOLD.has(pat) ? s / 170 : 0;
+  // outline drawings are thickened so they still read on a small doll
+  for (const [dx, dy] of o ? [[0, 0], [o, 0], [-o, 0], [0, o], [0, -o]] : [[0, 0]]) ctx.drawImage(ink, dx, dy, s, s);
+}
+
 // Texture cache with reference counts, so unused colourways are freed.
 const cache = new Map();
 function getTex(key, make) {
@@ -155,8 +181,8 @@ function getTex(key, make) {
 }
 function patternTex(pat, c1, c2) {
   return getTex(`p|${pat}|${c1}|${c2}`, () => {
-    const s = pat === 'peony' ? 512 : 256, cv = cnv(s), ctx = cv.getContext('2d');
-    PAINT[pat](ctx, c1, c2, s);
+    const s = pat === 'peony' && !ASSET.tiles[pat] ? 512 : 256, cv = cnv(s), ctx = cv.getContext('2d');
+    paintPattern(ctx, pat, c1, c2, s);
     const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const r = TILE / (PAT[pat]?.size || 0.06); t.repeat.set(r, r);
@@ -248,7 +274,7 @@ export function applyCloth(m, { c1 = '#ffffff', c2 = '#333333', pat = 'solid', f
   const old = m.userData.spec || {};
   if (old.key) { const e = cache.get(old.key); if (e) e.refs--; }
   let key = null;
-  if (pat && pat !== 'solid' && PAINT[pat]) {
+  if (hasPattern(pat)) {
     key = `p|${pat}|${c1}|${c2}`;
     const e = patternTex(pat, c1, c2); e.refs++;
     m.map = e.tex; m.color.set('#ffffff');
@@ -275,9 +301,9 @@ export function applyCloth(m, { c1 = '#ffffff', c2 = '#333333', pat = 'solid', f
 // Flat sample of a fabric for the picker, tiled at roughly its real scale.
 export function patternSwatch(out, pat, c1, c2) {
   const o = out.getContext('2d'), W = out.width, H = out.height;
-  if (!pat || pat === 'solid' || !PAINT[pat]) { o.fillStyle = c1; o.fillRect(0, 0, W, H); return; }
-  const s = pat === 'peony' ? 512 : 256, cv = cnv(s);
-  PAINT[pat](cv.getContext('2d'), c1, c2, s);
+  if (!hasPattern(pat)) { o.fillStyle = c1; o.fillRect(0, 0, W, H); return; }
+  const s = 256, cv = cnv(s);
+  paintPattern(cv.getContext('2d'), pat, c1, c2, s);
   const across = Math.max(1, Math.min(3, 0.1 / (PAT[pat]?.size || 0.06)));
   const p = o.createPattern(cv, 'repeat'), k = W / across / s;
   p.setTransform(new DOMMatrix().scale(k, k));

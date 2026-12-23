@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { warpTorso, warpLimb, warpFoot, warpSkull, warpGlasses, warpEar, limbKind } from './chibi.js';
 
 // The mapping for a part on a given bone, or null when it is used as it is.
-export function mapFor(bone, slot, designR) {
-  if (bone === 'body') return (p) => warpTorso(p, designR);
+export function mapFor(bone, slot, designR, hangs = false) {
+  if (bone === 'body') return (p) => warpTorso(p, designR, hangs);
   if (limbKind[bone]) return (p) => warpLimb(p, limbKind[bone]);
   if (bone === 'an') return warpFoot;
   if (bone === 'skull') return slot === 'glasses' ? warpGlasses : slot === 'ear' ? warpEar : warpSkull;

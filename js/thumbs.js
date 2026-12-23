@@ -14,18 +14,17 @@ let busy = false, isBusy = () => false;
 // The game tells us when the player is touching the stage, so heavy renders wait.
 export function setBusyCheck(f) { isBusy = f; }
 function thumbs() { if (!T) T = new Thumbs(132); return T; }
-function faceKit(mk) {
+function faceKit(mk, skin) {
   if (!face) {
     face = new FacePainter(0.3);
-    faceMat = new THREE.MeshStandardMaterial({ map: face.texOpen, transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false });
+    faceMat = skinMaterial(); faceMat.color.set('#ffffff'); faceMat.map = face.texOpen;
   }
-  face.draw(mk);
+  face.draw(mk, skin);
   return faceMat;
 }
 // Free what this thumbnail made; skin geometry is shared with the main figure, so it stays.
 function dispose(rig, hair) {
   hair.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose?.(); } });
-  rig.face?.geometry.dispose();
 }
 // Ask for a picture; cb(url) runs now if cached or later when rendered. Front of the queue wins.
 export function thumb(key, make, cb) {
@@ -63,7 +62,7 @@ export function itemThumb(id) {
 }
 export function hairThumb(style, bangs, colors, mk, skin) {
   return (t) => {
-    const fm = faceKit(mk);
+    const fm = faceKit(mk, skin);
     const rig = createRig({ body: false, head: true, faceMat: fm });
     rig.mat.color.set(skin);
     const hair = buildHair(style, bangs, colors);
@@ -79,7 +78,7 @@ export function hairThumb(style, bangs, colors, mk, skin) {
 export function lookThumb(lookIn, w = 150, h = 240) {
   return (t) => {
     const look = normalize(lookIn);
-    const fm = faceKit(look.mk);
+    const fm = faceKit(look.mk, look.skin);
     const rig = createRig({ faceMat: fm, skin: skinMaterial() });
     rig.mat.color.set(look.skin);
     const hair = buildHair(look.hair.style, look.hair.bangs, { base: look.hair.base, tip: look.hair.tip, streak: look.hair.tip, mode: look.hair.streak });
@@ -88,7 +87,7 @@ export function lookThumb(lookIn, w = 150, h = 240) {
     d.build(look.items, hair);
     snapPose(rig, look.pose);
     rig.root.updateMatrixWorld(true); d.update();
-    const box = new THREE.Box3(new THREE.Vector3(-0.42, -0.02, -0.3), new THREE.Vector3(0.42, 1.78, 0.3));
+    const box = new THREE.Box3(new THREE.Vector3(-0.42, -0.02, -0.3), new THREE.Vector3(0.42, 1.5, 0.3));
     const sq = out(240);
     t.shot(rig.root, sq, { yaw: 0.35, pitch: 0.06, box, pad: 1.0 });
     const c = document.createElement('canvas'); c.width = w; c.height = h;

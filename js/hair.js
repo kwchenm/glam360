@@ -108,10 +108,11 @@ class Locks {
     const geos = [], meta = [];
     for (const L of this.list) {
       const taper = (s) => (L.blunt ? 1 - smooth(0.9, 1, s) * 0.55 : 1 - smooth(0.6, 1, s) * 0.85) * (0.75 + 0.25 * smooth(0, 0.08, s));
-      const g = tube(L.P, { nr: 7, w: (s) => [L.w * taper(s), L.d * (1 - 0.4 * s)], ref: outward });
+      // round, plump locks read as soft cartoon hair; thin flat ones look like planks
+      const g = tube(L.P, { nr: 10, w: (s) => [L.w * taper(s), Math.max(L.d * (1 - 0.4 * s), L.w * 0.34 * taper(s))], ref: outward });
       const n = g.attributes.position.count, sArr = new Float32Array(n), uv = g.attributes.uv;
       for (let i = 0; i < n; i++) sArr[i] = uv.getY(i);
-      geos.push(g); meta.push({ count: n, s: sArr, tag: L.tag, layer: L.layer });
+      geos.push(g); meta.push({ count: n, s: sArr, ring: ringOf(g), tag: L.tag, layer: L.layer });
     }
     const g = merge(geos);
     g.userData.meta = meta;
@@ -136,8 +137,19 @@ function deform(P, { wave, waveF, curl, flick, inward, ph }) {
   }
   return out;
 }
+// The glossy band that circles the top of cartoon hair (design head space, before the warp).
+function ringOf(g) {
+  const p = g.attributes.position, out = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), phi = Math.atan2(x, z);
+    const y0 = 0.066 + 0.0045 * Math.sin(phi * 17) - 0.008 * Math.cos(phi);
+    out[i] = Math.exp(-(((y - y0) / 0.0105) ** 2)) * smooth(0.035, 0.07, Math.hypot(x, z));
+  }
+  return out;
+}
 function paintColors(g, c) {
   const meta = g.userData.meta, lin = (h) => { const q = new THREE.Color(h); return [q.r, q.g, q.b]; };
+  const shine = lin(mix(c.base, '#ffe9dc', 0.5));
   const base = lin(c.base), tip = lin(c.tip || c.base), st = lin(c.streak || c.base);
   const n = g.attributes.position.count;
   let col = g.attributes.color?.array;
@@ -154,7 +166,8 @@ function paintColors(g, c) {
       let r = lerp(base[0], src[0], k), gg = lerp(base[1], src[1], k), b = lerp(base[2], src[2], k);
       if (streakLock) { r = st[0]; gg = st[1]; b = st[2]; }
       const shade = 0.86 + 0.14 * smooth(0, 0.25, s) - (m.tag === 'under' ? 0.1 : 0);
-      col[(o + i) * 3] = r * shade; col[(o + i) * 3 + 1] = gg * shade; col[(o + i) * 3 + 2] = b * shade;
+      const h = m.ring[i] * 0.55;
+      col[(o + i) * 3] = lerp(r * shade, shine[0], h); col[(o + i) * 3 + 1] = lerp(gg * shade, shine[1], h); col[(o + i) * 3 + 2] = lerp(b * shade, shine[2], h);
     }
     o += m.count;
   });
@@ -164,7 +177,7 @@ export function recolorHair(group, colors) {
   group.traverse((m) => {
     if (!m.isMesh) return;
     if (m.geometry.userData.meta) paintColors(m.geometry, colors);
-    else if (m.userData.cap) m.material.color.set(mix(colors.base, '#000000', 0.12));
+    else if (m.userData.cap) m.material.color.set(mix(colors.base, '#000000', 0.02));
   });
 }
 
@@ -183,7 +196,8 @@ function partLocks(L, o) {
     const s = lerp(-frontStop, 0.75, i / (count - 1)), front = s < 0;
     const phi = front ? 0 : Math.PI, th = Math.max(0.05, Math.abs(s));
     for (const sgn of [1, -1]) {
-      const r = scalp(phi + sgn * 0.05 * (front ? 1 : -1), th, 0.08);
+      // the two sides start across the part from each other, so it closes without a notch
+      const r = scalp(phi - sgn * 0.07 * (front ? 1 : -1), th, 0.1);
       const dir = V(sgn, -0.3, front ? 0.12 : -0.35).normalize();
       const pts = grow(r, dir, { len: len * (0.9 + L.R() * 0.2), clear: 0.018 + L.R() * 0.004, bias: o.bias, stopY: o.stopY });
       L.add(pts, { w: w * (0.85 + L.R() * 0.3), d: 0.005, ...opts });
@@ -222,8 +236,8 @@ function bangs(L, type) {
     let th = conf.th + Math.abs(phi) * 0.25;
     const r = scalp(phi, th * 0.75, 0.09);
     let dir = V(Math.sin(phi) * 0.25, -0.25, 1).normalize(), stopY = conf.stop - Math.abs(phi) * 0.02, sway = 0;
-    if (type === 'curtain') { sway = Math.sign(phi || 0.01) * 0.55; stopY = -0.004 - Math.abs(phi) * 0.05; }
-    if (type === 'side') { sway = -0.55; stopY = conf.stop - (1 - t) * 0.045; }
+    if (type === 'curtain') { sway = Math.sign(phi || 0.01) * 0.55; stopY = 0.02 - Math.abs(phi) * 0.046; }
+    if (type === 'side') { sway = -0.55; stopY = conf.stop + 0.012 - (1 - t) * 0.02; }
     if (type === 'air') stopY += (L.R() - 0.5) * 0.006;
     const pts = grow(r, dir, { len: 0.2, clear: 0.0105 + Math.abs(phi) * 0.004, stopY, stiff: 0.8, bias: (p, d, len) => { if (len > 0.02) d.x += sway * 0.06; } });
     L.add(pts, { w: conf.w * (0.9 + L.R() * 0.2), d: 0.0035, blunt: conf.blunt, tag: 'bang', n: 14 });
@@ -246,8 +260,10 @@ function tieLocks(L, tie, o = {}) {
   const { count = 26, w = 0.026, filter = null } = o;
   for (let i = 0; i < count; i++) {
     const phi = -Math.PI + ((i + 0.5) / count) * Math.PI * 2;
-    for (const th of [0.55, 1.15]) {
+    // the lower rows cover the back of the head, which would otherwise look shaved
+    for (const th of [0.55, 1.15, 1.65, 2.0]) {
       if (Math.abs(phi) < 0.55 && th < 0.9) continue;
+      if ((th > 1.5 && Math.abs(phi) < 1.3) || (th > 1.9 && Math.abs(phi) < 2.1)) continue;
       const th2 = Math.min(th, hairlineT(Math.abs(phi)) - 0.12);
       const r = scalp(phi, th2, 0.07);
       if (filter && !filter(r)) continue;
@@ -299,7 +315,7 @@ export function buildHair(styleId, bangsId, colors) {
   switch (S) {
     case 'long': long(0.62, { opts: { blunt: true } }); break;
     case 'wavy': long(0.6, { opts: { wave: 0.012, waveF: 26, curl: 0.006 } }); break;
-    case 'curly': long(0.42, { opts: { wave: 0.02, waveF: 38, curl: 0.01, w: 0.03 } }); break;
+    case 'curly': long(0.4, { opts: { wave: 0.018, waveF: 34, curl: 0.006, w: 0.03 } }); break;
     case 'bob': {
       const o = { blunt: true, inward: 0.02 };
       partLocks(L, { count: 12, len: 0.3, frontStop: bangsId === 'none' ? 0.92 : 0.4, stopY: -0.125, opts: o });
@@ -336,16 +352,17 @@ export function buildHair(styleId, bangsId, colors) {
         buns: [V(0.066, 0.096, -0.02), V(-0.066, 0.096, -0.02)], braids: [V(0.075, -0.07, -0.06), V(-0.075, -0.07, -0.06)], sidebraid: [V(0.08, -0.07, -0.04)],
       }[S];
       if (ties.length === 2) for (const t of ties) tieLocks(L, t, { count: 22, filter: (r) => Math.sign(r.x || 0.001) === Math.sign(t.x) });
-      else tieLocks(L, ties[0], { count: 28 });
-      frameLocks(L, { len: S === 'pony' || S === 'bun' ? 0.22 : 0.16, stopY: -0.12, n: 1, opts: { wave: 0.005, w: 0.012 } });
+      // a single side braid must not drag hair from the far side across the face
+      else tieLocks(L, ties[0], { count: 30, filter: S === 'sidebraid' ? (r) => r.x > -0.015 || r.z < -0.025 : null });
+      frameLocks(L, { len: S === 'pony' || S === 'bun' ? 0.15 : 0.13, stopY: -0.085, n: 1, opts: { inward: 0.014, w: 0.019 } });
       anchors.ties = ties.map((t) => t.clone());
       for (const t of ties) {
-        if (S === 'pony') tail(L, t, V(0, 0.35, -1), { count: 18, len: 0.42, opts: { wave: 0.006 }, bias: (p, d) => { if (p.y < -0.05) d.z -= 0.02; } });
-        if (S === 'twin') tail(L, t, V(Math.sign(t.x) * 0.9, 0.25, -0.35), { count: 14, len: 0.4, w: 0.015, opts: { wave: 0.008, curl: 0.004 }, bias: (p, d) => { d.x += Math.sign(t.x) * 0.012; } });
+        if (S === 'pony') tail(L, t, V(0, 0.35, -1), { count: 16, len: 0.36, w: 0.032, spread: 0.08, opts: { wave: 0.005 }, bias: (p, d) => { if (p.y < -0.05) d.z -= 0.02; } });
+        if (S === 'twin') tail(L, t, V(Math.sign(t.x) * 0.9, 0.25, -0.35), { count: 13, len: 0.31, w: 0.031, spread: 0.06, opts: { wave: 0.006 }, bias: (p, d) => { d.x += Math.sign(t.x) * 0.012; } });
         if (S === 'bun' || S === 'buns') { const ax = t.clone().sub(HC).normalize(), g = coil(t, ax, S === 'bun' ? 0.042 : 0.03, 2.6, S === 'bun' ? 0.019 : 0.015); g.userData.coil = true; L.coils = (L.coils || []).concat([g]); }
         if (S === 'braids' || S === 'sidebraid') {
           const path = smoothPath(grow(t, V(Math.sign(t.x) * 0.25, -1, 0.75), { len: S === 'braids' ? 0.4 : 0.42, clear: 0.032, stiff: 0.9, bias: (p, d) => { if (p.y < -0.18) d.z += 0.04; } }), 26);
-          L.braids = (L.braids || []).concat([braid(path, 0.019)]);
+          L.braids = (L.braids || []).concat([braid(path, 0.031)]);
         }
       }
       break;
@@ -360,16 +377,17 @@ export function buildHair(styleId, bangsId, colors) {
     default: long(0.55);
   }
   bangs(L, bangsId);
-  const mat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.46, sheen: 0.6, sheenRoughness: 0.35, side: THREE.DoubleSide, normalMap: normalMap('hair') });
+  const mat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.58, sheen: 0.25, sheenRoughness: 0.45, side: THREE.DoubleSide, normalMap: normalMap('hair') });
   mat.sheenColor.set('#ffffff');
-  mat.normalScale.set(0.6, 0.6);
+  mat.normalScale.set(0.22, 0.22);
   const locks = new THREE.Mesh(L.geometry(colors), mat);
   group.add(locks);
-  const capMat = new THREE.MeshStandardMaterial({ color: mix(colors.base, '#000000', 0.12), roughness: 0.6 });
-  const capMesh = new THREE.Mesh(cap(S === 'pixie' ? 0.06 : 0.1), capMat); capMesh.userData.cap = true;
+  const capMat = new THREE.MeshPhysicalMaterial({ color: mix(colors.base, '#000000', 0.02), roughness: 0.58, sheen: 0.25, sheenRoughness: 0.45 });
+  capMat.sheenColor.set('#ffffff');
+  const capMesh = new THREE.Mesh(cap(S === 'pixie' ? 0.08 : 0.125), capMat); capMesh.userData.cap = true;
   group.add(capMesh);
   for (const g of [...(L.coils || []), ...(L.braids || [])]) {
-    const meta = [{ count: g.attributes.position.count, s: new Float32Array(g.attributes.position.count).fill(0.6), tag: 'main', layer: 0 }];
+    const meta = [{ count: g.attributes.position.count, s: new Float32Array(g.attributes.position.count).fill(0.6), ring: ringOf(g), tag: 'main', layer: 0 }];
     g.userData.meta = meta; paintColors(g, colors);
     group.add(new THREE.Mesh(g, mat));
   }

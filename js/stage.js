@@ -25,7 +25,8 @@ function picture(id) {
 export const BG = Object.fromEntries(BGS.map((b) => [b.id, b]));
 
 export const FOCUS = {
-  full: { y: 0.72, h: 1.64, w: 0.9 }, upper: { y: 1.0, h: 0.86, w: 0.76 }, face: { y: 1.07, h: 0.64, w: 0.62 },
+  full: { y: 0.76, h: 1.74, w: 0.9 }, upper: { y: 1.09, h: 1.04, w: 0.82 }, face: { y: 1.07, h: 0.72, w: 0.76 },
+  torso: { y: 0.7, h: 0.86, w: 0.74 },
   feet: { y: 0.13, h: 0.46, w: 0.52 }, mid: { y: 0.5, h: 0.96, w: 0.8 },
 };
 

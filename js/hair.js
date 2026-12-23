@@ -99,7 +99,9 @@ class Locks {
   constructor(seed) { this.R = rng(seed); this.list = []; }
   add(pts, o = {}) {
     if (pts.length < 3) return;
-    const { w = 0.016, d = 0.0045, blunt = false, wave = 0, waveF = 22, curl = 0, layer = 0, tag = 'main', n = 20, flick = 0, inward = 0 } = o;
+    const { w = 0.016, d = 0.0045, blunt = false, wave = 0, waveF = 22, curl = 0, layer = 0, tag = 'main', flick = 0, inward = 0 } = o;
+    // long locks need more points, or two that overlap cross in jagged diamonds
+    const n = o.n || Math.min(40, Math.max(20, Math.round(pts.length * 0.5)));
     let P = smoothPath(pts, n);
     if (wave || curl || flick || inward) P = deform(P, { wave, waveF, curl, flick, inward, ph: this.R() * 6.28 });
     this.list.push({ P, w, d, blunt, layer, tag });
@@ -200,7 +202,7 @@ function partLocks(L, o) {
       // the two sides start across the part from each other, so it closes without a notch
       const r = scalp(phi - sgn * 0.07 * (front ? 1 : -1), th, 0.1);
       const dir = V(sgn, -0.3, front ? 0.12 : -0.35).normalize();
-      const pts = grow(r, dir, { len: len * (0.9 + L.R() * 0.2), clear: 0.018 + L.R() * 0.004, bias: o.bias, stopY: o.stopY });
+      const pts = grow(r, dir, { len: len * (0.9 + L.R() * 0.2), clear: 0.021 + L.R() * 0.002, bias: o.bias, stopY: o.stopY });
       L.add(pts, { w: w * (0.85 + L.R() * 0.3), d: 0.005, ...opts });
     }
   }
@@ -211,7 +213,8 @@ function ringLocks(L, o) {
     const phi = -Math.PI + ((i + 0.5) / count) * Math.PI * 2;
     if (Math.abs(phi) < skipFront) continue;
     const r = scalp(phi, th, 0.08), dir = tangentDown(phi, th);
-    const pts = grow(r, dir, { len: len * (0.88 + L.R() * 0.24), clear: clear + L.R() * 0.003, bias: o.bias, stopY });
+    // alternate locks sit a little higher, and the whole ring stays under the parting
+    const pts = grow(r, dir, { len: len * (0.88 + L.R() * 0.24), clear: clear - 0.003 + (i % 2) * 0.0035 + L.R() * 0.001, bias: o.bias, stopY });
     L.add(pts, { w: w * (0.85 + L.R() * 0.3), tag, ...opts });
   }
 }
@@ -227,7 +230,7 @@ function frameLocks(L, o) {
 function bangs(L, type) {
   if (type === 'none') return;
   const conf = {
-    air: { n: 11, span: 0.62, w: 0.011, stop: 0.03, th: 0.62, blunt: false },
+    air: { n: 10, span: 0.66, w: 0.019, stop: 0.032, th: 0.6, blunt: false },
     blunt: { n: 15, span: 0.72, w: 0.017, stop: 0.026, th: 0.5, blunt: true },
     curtain: { n: 12, span: 0.7, w: 0.016, stop: 0, th: 0.48, blunt: false },
     side: { n: 12, span: 0.75, w: 0.017, stop: 0.012, th: 0.5, blunt: false },
@@ -249,12 +252,12 @@ function bangs(L, type) {
   }
 }
 function tail(L, from, dir, o) {
-  const { count = 16, len = 0.32, w = 0.016, spread = 0.18, opts = {}, tag = 'main', clear = 0.016 } = o;
+  const { count = 16, len = 0.32, w = 0.016, spread = 0.18, opts = {}, tag = 'main', clear = 0.016, depth = 0.005, root = 0.006 } = o;
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2, d = dir.clone().add(V(Math.cos(a) * spread, Math.sin(a) * spread * 0.6, Math.sin(a) * spread)).normalize();
-    const r = from.clone().add(V(Math.cos(a) * 0.006, Math.sin(a) * 0.006, 0));
+    const r = from.clone().add(V(Math.cos(a) * root, Math.sin(a) * root, Math.sin(a) * (root - 0.006)));
     const pts = grow(r, d, { len: len * (0.85 + L.R() * 0.25), clear, stiff: 0.88, bias: o.bias });
-    L.add(pts, { w: w * (0.8 + L.R() * 0.4), d: 0.005, tag, ...opts });
+    L.add(pts, { w: w * (0.8 + L.R() * 0.4), d: depth, tag, ...opts });
   }
 }
 function tieLocks(L, tie, o = {}) {
@@ -358,8 +361,8 @@ export function buildHair(styleId, bangsId, colors) {
       frameLocks(L, { len: S === 'pony' || S === 'bun' ? 0.15 : 0.13, stopY: -0.085, n: 1, opts: { inward: 0.014, w: 0.019 } });
       anchors.ties = ties.map((t) => t.clone());
       for (const t of ties) {
-        if (S === 'pony') tail(L, t, V(0, 0.35, -1), { count: 16, len: 0.36, w: 0.032, spread: 0.08, opts: { wave: 0.005 }, bias: (p, d) => { if (p.y < -0.05) d.z -= 0.02; } });
-        if (S === 'twin') tail(L, t, V(Math.sign(t.x) * 0.9, 0.25, -0.35), { count: 17, len: 0.31, w: 0.036, spread: 0.05, opts: { wave: 0.006 }, bias: (p, d) => { d.x += Math.sign(t.x) * 0.012; } });
+        if (S === 'pony') tail(L, t, V(0, 0.35, -1), { count: 16, len: 0.36, w: 0.035, depth: 0.011, root: 0.012, spread: 0.1, opts: { wave: 0.005 }, bias: (p, d) => { if (p.y < -0.05) d.z -= 0.02; } });
+        if (S === 'twin') tail(L, t, V(Math.sign(t.x) * 0.9, 0.25, -0.35), { count: 15, len: 0.31, w: 0.044, depth: 0.024, root: 0.01, spread: 0.035, opts: { wave: 0.003 }, bias: (p, d) => { d.x += Math.sign(t.x) * 0.012; } });
         if (S === 'bun' || S === 'buns') { const ax = t.clone().sub(HC).normalize(), g = coil(t, ax, S === 'bun' ? 0.042 : 0.03, 2.6, S === 'bun' ? 0.019 : 0.015); g.userData.coil = true; L.coils = (L.coils || []).concat([g]); }
         if (S === 'braids' || S === 'sidebraid') {
           const path = smoothPath(grow(t, V(Math.sign(t.x) * 0.25, -1, 0.75), { len: S === 'braids' ? 0.4 : 0.42, clear: 0.032, stiff: 0.9, bias: (p, d) => { if (p.y < -0.18) d.z += 0.04; } }), 26);

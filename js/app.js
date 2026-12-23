@@ -65,7 +65,7 @@ const TABS = [
   { id: 'inspo', name: '靈感', icon: 'sparkle', focus: 'full' },
   { id: 'hair', name: '髮型', icon: 'hair', focus: 'upper' },
   { id: 'makeup', name: '妝容', icon: 'lip', focus: 'face' },
-  { id: 'top', name: '上衣', icon: 'shirt', focus: 'upper', slots: ['top'] },
+  { id: 'top', name: '上衣', icon: 'shirt', focus: 'torso', slots: ['top'] },
   { id: 'bottom', name: '下身', icon: 'skirt', focus: 'mid', slots: ['bottom'] },
   { id: 'dress', name: '洋裝', icon: 'dress', focus: 'full', slots: ['dress'] },
   { id: 'outer', name: '外套', icon: 'coat', focus: 'full', slots: ['outer'] },
@@ -75,7 +75,7 @@ const TABS = [
 ];
 const TAB = Object.fromEntries(TABS.map((t) => [t.id, t]));
 const SLOT_NAME = Object.fromEntries(SLOTS.map((s) => [s.id, s.name]));
-const SLOT_FOCUS = { hat: 'upper', hairacc: 'upper', ear: 'face', neck: 'upper', glasses: 'face', bag: 'mid', shoes: 'feet', legwear: 'feet' };
+const SLOT_FOCUS = { hat: 'upper', hairacc: 'upper', ear: 'face', neck: 'torso', glasses: 'face', bag: 'mid', shoes: 'feet', legwear: 'feet' };
 const MK_TABS = [['skin', '膚色'], ['expr', '表情'], ['eye', '眼型'], ['brow', '眉毛'], ['shadow', '眼影'], ['liner', '眼線'], ['lash', '睫毛'], ['iris', '瞳孔'], ['blush', '腮紅'], ['lip', '唇妝'], ['extras', '點綴']];
 const MK_REGION = { expr: 'face', eye: 'eye', brow: 'brow', shadow: 'eye', liner: 'eye', lash: 'eye', iris: 'eye', blush: 'cheek', lip: 'lip' };
 const EXTRA_REGION = { aegyo: 'eye', highlight: 'face', contour: 'face', mole: 'eye', lipmole: 'lip', freckle: 'cheek', nose: 'face', gems: 'eye', heart: 'cheek', star: 'cheek', lines: 'cheek' };

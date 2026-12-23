@@ -139,7 +139,7 @@ const SHAPES = {
 };
 
 // side: +1 is the doll's left eye (picture right), -1 the other. kind: null | 'closed' | 'wink'
-function eye(ctx, mk, side, kind) {
+function eye(ctx, mk, side, kind, skin) {
   const info = ASSET.eyeInfo, [CW, CH] = info.cell, shape = SHAPES[mk.eye] || SHAPES.round;
   const art = mk.iris === 'star' && shape.art === 'round' ? 'sparkle' : shape.art;
   const suffix = side > 0 ? '_R' : '_L';
@@ -150,7 +150,9 @@ function eye(ctx, mk, side, kind) {
   const two = mk.iris === 'duo' && side < 0;
   const irisC = two ? mk.irisC2 : mk.irisC;
   const irisC2 = two || mk.iris === 'natural' || mk.iris === 'cat' || mk.iris === 'duo' ? irisC : mk.irisC2;
-  const eyes = tinted(irisC, irisC2, mk.liner === 'none' ? '#3a2420' : mk.linerC);
+  // on deep skin the closed-eye line goes near black, or it disappears
+  const line = kind && lum(skin || '#f6d7c6') < 0.3 ? '#0d0503' : mk.liner === 'none' ? '#3a2420' : mk.linerC;
+  const eyes = tinted(irisC, irisC2, line);
   const ax = e.iris ? (CW - e.w) / 2 + e.iris[0] : CW / 2, ay = e.iris ? (CH - e.h) / 2 + e.iris[1] : CH / 2;
   const py = e.iris ? y : y - 0.006, kx = k * shape.sx, ky = k * shape.sy, rot = shape.rot * side;
   // lid shading multiplies with the skin colour, the eye itself is painted on top
@@ -218,8 +220,9 @@ const BROWS = {
   thin: { p: [[0.07, 0.018], [0.12, 0.036], [0.162, 0.02]], t: [0.0042, 0.0032, 0.0015] },
   worried: { p: [[0.068, 0.034], [0.11, 0.028], [0.158, 0.01]], t: [0.0082, 0.0068, 0.0027] },
 };
-function brow(ctx, mk) {
-  const col = mk.browC;
+function brow(ctx, mk, skin) {
+  const close = Math.abs(lum(mk.browC) - lum(skin || '#f6d7c6')) < 0.16;
+  const col = close ? mix(mk.browC, '#050201', 0.6) : mk.browC;
   if (mk.brow === 'maro') { soft(ctx, 0.088, BY + 0.008, 0.02, 0.012, 0.1, col, 0.95, 0.72); return; }
   const B = BROWS[mk.brow] || BROWS.soft, [p0, p1, p2] = B.p, up = [], down = [];
   for (let i = 0; i <= 20; i++) {
@@ -301,10 +304,10 @@ function paint(ctx, mk, blink, skin) {
   soft(ctx, 0.004, NY - 0.012, 0.014, 0.006, 0, '#c9756a', 0.3);
   dot(ctx, -0.005, NY + 0.005, 0.0032, 'rgba(255,255,255,0.5)');
   sides(ctx, () => shadow(ctx, mk));
-  for (const s of [1, -1]) eye(ctx, mk, s, blink ? 'closed' : mk.expr === 'wink' && s === 1 ? 'wink' : null);
+  for (const s of [1, -1]) eye(ctx, mk, s, blink ? 'closed' : mk.expr === 'wink' && s === 1 ? 'wink' : null, skin);
   if (!blink) sides(ctx, (s) => { if (!(mk.expr === 'wink' && s === 1)) lashes(ctx, mk); });
   if (ex.includes('aegyo')) sides(ctx, () => soft(ctx, EX, EY - 0.056, 0.038, 0.009, 0, '#ffffff', 0.55));
-  sides(ctx, () => brow(ctx, mk));
+  sides(ctx, () => brow(ctx, mk, skin));
   mouth(ctx, mk, skin);
   extras(ctx, mk);
 }

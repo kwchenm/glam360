@@ -9,12 +9,17 @@ const get = async (p, as) => {
   if (!r.ok) throw new Error(`asset ${p}: ${r.status}`);
   return r[as]();
 };
-export const image = (p) => new Promise((ok, fail) => {
-  const im = new Image();
-  im.onload = () => ok(im);
-  im.onerror = () => fail(new Error(`image ${p}`));
-  im.src = url(p);
-});
+// Pictures are fetched first and shown from memory: the game reads their pixels to recolour
+// them, which a sandboxed page is not allowed to do with a picture loaded straight by address.
+export const image = async (p) => {
+  const src = URL.createObjectURL(await get(p, 'blob'));
+  return new Promise((ok, fail) => {
+    const im = new Image();
+    im.onload = () => ok(im);
+    im.onerror = () => fail(new Error(`image ${p}`));
+    im.src = src;
+  });
+};
 
 // Pictures of clothes and hair, kept once loaded.
 const loaded = new Map(), pending = new Map();

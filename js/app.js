@@ -1,17 +1,15 @@
-// Glam360 game screen: the turntable doll, the dressing panel, the daily challenge, the closet and sharing.
-import * as THREE from 'three';
+// Glam360 game screen: the doll, the dressing panel, the daily challenge, the closet and sharing.
 import { Stage, BGS } from './stage.js';
-import { createRig, animateRig, skinMaterial, POSES } from './body.js';
 import { loadAssets } from './assets.js';
-import { FacePainter, OPT, PALETTE, makeupPreview } from './face.js';
-import { buildHair, recolorHair, HAIR_STYLES, BANGS, HAIR_COLORS, STREAKS } from './hair.js';
-import { Dresser } from './outfit.js';
-import { ITEM, SLOTS, bySlot } from './items.js';
+import { OPT, PALETTE, makeupPreview } from './face.js';
+import { HAIR_STYLES, HAIR_COLORS, STREAKS, hideHair, shownHair } from './hair.js';
+import { ITEMS, ITEM, SLOTS, bySlot, hideItems } from './items.js';
 import { PATTERNS, FINISHES, patternSwatch } from './tex.js';
 import { lum } from './util.js';
 import * as L from './looks.js';
+import { hasArt, hasHair } from './doll.js';
 import { thumb, cached, itemThumb, hairThumb, lookThumb, setBusyCheck } from './thumbs.js';
-import { storyCard, toBlob, saveBlob, prepareDownloads, canRecord, record360, inArtifact } from './share.js';
+import { storyCard, toBlob, saveBlob, prepareDownloads, inArtifact } from './share.js';
 
 // Public address of the published game. Look links are built on it when it is set.
 const CANON = '';
@@ -42,8 +40,6 @@ const ICONS = {
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
   shuffle: '<path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>',
-  spin: '<path d="M4.5 8.2C3.6 9 3 9.9 3 11c0 2.8 4 5 9 5s9-2.2 9-5c0-1.1-.6-2-1.5-2.8"/><path d="M14.5 13.8L12 16l2.5 2.4"/><text x="12" y="10.6" text-anchor="middle" font-size="7.4" font-weight="800" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">360</text>',
-  pose: '<circle cx="12" cy="4.5" r="2"/><path d="M5.5 6.5l6.5 3 6-4.5"/><path d="M12 9.5v5l-3 6.5M12 14.5l3 6.5"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   focus: '<path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="3"/>',
   soundOn: '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
@@ -51,7 +47,6 @@ const ICONS = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor" stroke="none"/>',
   download: '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 20h14"/>',
-  video: '<rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="M15.5 10.5L21 7.5v9l-5.5-3"/>',
   trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
   none: '<circle cx="12" cy="12" r="8"/><path d="M6.4 17.6L17.6 6.4"/>',
   trophy: '<path d="M8 4h8v5.5a4 4 0 0 1-8 0z"/><path d="M8 6H5.5A2.5 2.5 0 0 0 8 10.5M16 6h2.5A2.5 2.5 0 0 1 16 10.5"/><path d="M12 13.5V17M8.5 20.5h7"/>',
@@ -84,17 +79,18 @@ const MK_COLORS = {
   liner: [['linerC', '眼線色', PALETTE.liner]], iris: [['irisC', '瞳色', PALETTE.iris], ['irisC2', '第二色（雙色瞳、星環）', PALETTE.iris]],
   blush: [['blushC', '腮紅色', PALETTE.blush]], lip: [['lipC', '唇色', PALETTE.lip]],
 };
-const HAIR_TABS = [['style', '髮型'], ['bangs', '瀏海'], ['color', '髮色'], ['streak', '挑染']];
+const HAIR_TABS = [['style', '髮型'], ['color', '髮色'], ['streak', '挑染']];
 const CAMS = [['full', '全身'], ['upper', '半身'], ['face', '臉部特寫'], ['feet', '鞋子特寫']];
+// where sparkles burst, in doll pixels
 const POP_AT = {
-  top: [0, 0.66, 0.14], bottom: [0, 0.42, 0.14], dress: [0, 0.54, 0.16], outer: [0, 0.64, 0.16], shoes: [0, 0.07, 0.16], legwear: [0, 0.22, 0.12],
-  hat: [0, 1.38, 0.14], hairacc: [0, 1.3, 0.16], ear: [0.24, 0.99, 0.08], neck: [0, 0.76, 0.14], glasses: [0, 1.01, 0.3], bag: [0.22, 0.46, 0.14],
-  hair: [0, 1.25, 0.22], face: [0, 0.99, 0.28], all: [0, 0.66, 0.16],
+  top: [479, 600], bottom: [479, 760], dress: [479, 690], outer: [479, 630], shoes: [479, 1190], legwear: [479, 1050],
+  hat: [479, 130], hairacc: [390, 180], ear: [330, 390], neck: [479, 510], glasses: [479, 345], bag: [280, 780],
+  hair: [479, 200], face: [479, 360], all: [479, 640],
 };
 
 // ---------- state ----------
-let stage, rig, face, faceMat, hair, dresser;
-let look, theme, tab = 'inspo', sheetMin = false, recording = false, intro = null, lastInput = 0;
+let stage;
+let look, theme, tab = 'inspo', sheetMin = false, lastInput = 0;
 const sub = { hair: 'style', makeup: 'skin', feet: 'shoes', acc: 'hat' };
 const slotMode = {};
 const past = [], future = [];
@@ -107,39 +103,35 @@ const boot = window.claude?.hot?.ready ? (f) => window.claude.hot.ready(f) : (f)
 function fail(e) {
   console.error(e);
   const msg = $('#loadMsg');
-  if (msg) msg.innerHTML = /webgl|context/i.test(String(e?.message)) ? '這個瀏覽器無法顯示 3D 畫面，請換用新版 Chrome 或 Safari。' : '載入時出了點問題，請重新整理頁面。';
+  if (msg) msg.textContent = '載入時出了點問題，請重新整理頁面。';
   $('.loader .ring')?.remove();
 }
 
 function start(data) {
+  // pieces and hairstyles without a picture yet are not offered
+  hideItems(ITEMS.filter((i) => !hasArt(i.id)).map((i) => i.id));
+  hideHair(HAIR_STYLES.filter((h) => !hasHair(h.id)).map((h) => h.id));
   stage = new Stage($('#stage'));
-  face = new FacePainter(1);
-  // the face picture already carries the skin colour, so its material stays white
-  faceMat = skinMaterial(); faceMat.color.set('#ffffff'); faceMat.map = face.texOpen;
-  rig = createRig({ faceMat });
-  stage.turn.add(rig.root);
-  dresser = new Dresser(rig);
   const st = store.get('theme');
   theme = (st && st.day === L.dayKey() && L.THEME[st.id]) || L.dailyTheme();
   const saved = store.get('look');
   const shared = lookFromHash();
   look = shared || (data.look ? L.normalize(data.look) : null) || (saved ? L.normalize(saved) : null) || L.defaultLook();
   if (data.tab && TAB[data.tab]) tab = data.tab;
-  applyDiff(null, look);
+  const dressed = applyDiff(null, look);
   rememberBase();
-  stage.view.yaw = 0.35;
   stage.setFocus(TAB[tab].focus);
   stage.onDoubleTap = () => { const f = stage.focusId === 'full' ? 'face' : 'full'; stage.setFocus(f); toast(f === 'face' ? '臉部特寫' : '全身'); };
-  setBusyCheck(() => stage.drag || recording || performance.now() - lastInput < 350);
-  $('#stage').addEventListener('pointerdown', () => { lastInput = performance.now(); intro = null; }, { passive: true });
+  setBusyCheck(() => stage.drag || performance.now() - lastInput < 350);
+  $('#stage').addEventListener('pointerdown', () => { lastInput = performance.now(); }, { passive: true });
   wireChrome();
   renderTabs(); renderPanel(true); updateThemePill(); updateUndo();
   window.claude?.hot?.snapshot?.(() => ({ look, tab }));
   prepareDownloads();
   addEventListener('hashchange', () => { const l = lookFromHash(); if (l) { commit(l, { sound: 'equip', pop: 'all' }); toast('已換上好友分享的造型'); } });
-  layout(); stage.snap = true; stage.update(0); stage.snap = false;
+  layout(); stage.resize(); stage.snap = true; stage.update(0); stage.snap = false;
   requestAnimationFrame(loop);
-  requestAnimationFrame(() => { hideLoader(); if (!REDUCED.matches && !shared) intro = { t0: performance.now(), y0: stage.view.yaw }; showHint(); if (shared) toast('已換上好友分享的造型'); });
+  dressed.then(() => requestAnimationFrame(() => { hideLoader(); sparkle('all'); showHint(); if (shared) toast('已換上好友分享的造型'); })).catch(fail);
 }
 
 function hideLoader() { const l = $('#loader'); if (!l) return; l.classList.add('off'); setTimeout(() => l.remove(), 700); }
@@ -151,24 +143,18 @@ let pT = 0, pN = 0, pSlow = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
-  if (!recording) { layout(); stage.resize(); }
-  if (intro) {
-    if (stage.drag) intro = null;
-    else { const k = Math.min(1, (now - intro.t0) / 2800), e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2; stage.view.yaw = intro.y0 + Math.PI * 2 * e; if (k >= 1) intro = null; }
-  }
-  animateRig(rig, look.pose, now / 1000, dt);
-  dresser.update();
+  layout(); stage.resize();
   blink(dt);
   stage.update(dt);
   stage.render();
-  if (!recording) perf(dt);
+  perf(dt);
 }
 function blink(dt) {
   if (blinking > 0) { blinking -= dt; if (blinking <= 0) setEyes(false); return; }
   blinkT -= dt;
   if (blinkT <= 0) { setEyes(true); blinking = 0.12; blinkT = 2 + Math.random() * 3.5; }
 }
-function setEyes(closed) { faceMat.map = closed ? face.texClosed : face.texOpen; }
+function setEyes(closed) { stage.closed = closed; }
 // Lower the resolution on phones that cannot keep up.
 function perf(dt) {
   pT += dt; pN++; if (dt > 0.034) pSlow++;
@@ -182,26 +168,11 @@ function layout() {
 }
 
 // ---------- applying looks ----------
-const hairColors = (h) => ({ base: h.base, tip: h.tip, streak: h.tip, mode: h.streak });
-function rebuildHair() {
-  if (hair) { rig.skull.remove(hair); hair.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); }
-  hair = buildHair(look.hair.style, look.hair.bangs, hairColors(look.hair));
-  rig.skull.add(hair);
-}
-const idsOf = (x) => Object.entries(x.items).map(([k, v]) => k + ':' + v.id).sort().join(',');
-// Change only what differs between two looks, so colour tweaks never rebuild clothes.
+// Redraw the doll; recoloured layers are cached, so only what changed is worked out again.
 function applyDiff(a, b) {
-  if (!a || a.skin !== b.skin) rig.mat.color.set(b.skin);
-  if (!a || a.skin !== b.skin || JSON.stringify(a.mk) !== JSON.stringify(b.mk)) face.draw(b.mk, b.skin);
-  const shape = !a || a.hair.style !== b.hair.style || a.hair.bangs !== b.hair.bangs;
-  if (shape) rebuildHair();
-  else if (a.hair.base !== b.hair.base || a.hair.tip !== b.hair.tip || a.hair.streak !== b.hair.streak) recolorHair(hair, hairColors(b.hair));
-  if (shape || !a || idsOf(a) !== idsOf(b)) dresser.build(b.items, hair);
-  else for (const [slot, spec] of Object.entries(b.items)) {
-    const r = L.resolved(spec), o = L.resolved(a.items[slot]);
-    if (r.c1 !== o.c1 || r.c2 !== o.c2 || r.pat !== o.pat || r.fin !== o.fin) dresser.recolor(slot, r);
-  }
+  const done = stage.doll.set(b);
   if (!a || a.bg !== b.bg) stage.setBg(b.bg);
+  return done;
 }
 function next(patch) { const n = { ...L.clone(look), ...patch }; delete n.preset; return n; }
 function commit(n, { sound = 'tap', pop = null } = {}) {
@@ -229,13 +200,10 @@ function afterChange(pop) {
 function rememberBase() { if (look.items.top) memo.top = L.clone(look.items.top); if (look.items.bottom) memo.bottom = L.clone(look.items.bottom); }
 function updateUndo() { $('#undoBtn').disabled = !past.length; $('#redoBtn').disabled = !future.length; }
 
-const _v = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 function sparkle(where = 'all') {
-  const pts = where === 'all' ? [POP_AT.top, POP_AT.bottom, POP_AT.face] : [POP_AT[where] || POP_AT.all];
-  for (const p of pts) {
-    _v.set(p[0], p[1] + (dresser.lift || 0), p[2]).applyAxisAngle(_Y, stage.view.yaw);
-    stage.fx.pop(_v.clone(), [1, 0.78, 0.9], where === 'all' ? 0.45 : 0.25);
-  }
+  const all = where === 'all';
+  const pts = all ? [POP_AT.top, POP_AT.bottom, POP_AT.face] : [POP_AT[where] || POP_AT.all];
+  for (const [x, y] of pts) stage.fx.pop(x, y, '#ff9ec8', all ? 170 : 100, all ? 14 : 18);
 }
 
 // ---------- actions ----------
@@ -304,7 +272,7 @@ function streakTip(mode, h) {
 }
 function saveToCloset() {
   const list = store.get('closet', []) || [];
-  const shot = stage.capture(300, 480, { x: 0, y: 12, w: 300, h: 460 }, { focus: 'full', pitch: 0.05 });
+  const shot = stage.capture(300, 480, { x: 0, y: 12, w: 300, h: 460 }, { focus: 'full' });
   const t = document.createElement('canvas'); t.width = 150; t.height = 240;
   t.getContext('2d').drawImage(shot, 0, 0, 150, 240);
   list.unshift({ look: L.clone(look), name: L.styleName(look), score: L.scoreLook(look, theme).total, thumb: t.toDataURL('image/jpeg', 0.82), at: Date.now() });
@@ -329,7 +297,6 @@ const ACT = {
     renderPanel(true); sfx('tap');
   },
   hstyle: (el) => commit(next({ hair: { ...look.hair, style: el.dataset.id } }), { sound: 'equip', pop: 'hair' }),
-  hbangs: (el) => commit(next({ hair: { ...look.hair, bangs: el.dataset.id } }), { sound: 'equip', pop: 'hair' }),
   hcolor: (el) => {
     const k = el.dataset.key, h = { ...look.hair, [k]: el.dataset.c };
     if (k === 'base' && look.hair.streak === 'none') h.tip = el.dataset.c;
@@ -357,7 +324,6 @@ const ACT = {
   random: () => randomize(),
   score: () => openScore(),
   share: () => openShare(),
-  video: () => startVideo(),
   copy: async () => {
     const box = $('#codeBox'); if (!box) return;
     let ok = false;
@@ -374,23 +340,16 @@ const ACT = {
     toast('再按一次就會刪除這套造型');
     setTimeout(() => { if (!el.isConnected) return; delete el.dataset.armed; el.classList.remove('armed'); el.setAttribute('aria-label', '刪除這套造型'); }, 3000);
   },
-  pose: (el) => { closePop(); if (look.pose !== el.dataset.id) commit(next({ pose: el.dataset.id })); },
   bg: (el) => { closePop(); if (look.bg !== el.dataset.id) commit(next({ bg: el.dataset.id })); },
 };
 
 // ---------- chrome: header, tools, sheet, modals ----------
 function wireChrome() {
   const set = (id, icon) => { $(id).innerHTML = ic(icon); };
-  set('#shareBtn', 'share'); set('#undoBtn', 'undo'); set('#redoBtn', 'redo'); set('#randBtn', 'shuffle'); set('#spinBtn', 'spin');
-  set('#poseBtn', 'pose'); set('#bgBtn', 'image'); set('#camBtn', 'focus'); setMuteIcon();
+  set('#shareBtn', 'share'); set('#undoBtn', 'undo'); set('#redoBtn', 'redo'); set('#randBtn', 'shuffle');
+  set('#bgBtn', 'image'); set('#camBtn', 'focus'); setMuteIcon();
   $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
   $('#randBtn').onclick = () => randomize();
-  $('#spinBtn').onclick = () => {
-    stage.autoRotate = !stage.autoRotate; intro = null;
-    $('#spinBtn').classList.toggle('on', stage.autoRotate); $('#spinBtn').setAttribute('aria-pressed', String(stage.autoRotate));
-    toast(stage.autoRotate ? '自動旋轉：開' : '自動旋轉：關'); sfx('tap');
-  };
-  $('#poseBtn').onclick = (e) => togglePop(e.currentTarget, () => POSES.map((p) => `<button role="menuitem" data-act="pose" data-id="${p.id}" class="${look.pose === p.id ? 'sel' : ''}">${ic('pose')}${p.name}</button>`).join(''));
   $('#bgBtn').onclick = (e) => togglePop(e.currentTarget, () => BGS.map((b) => `<button role="menuitem" data-act="bg" data-id="${b.id}" class="${look.bg === b.id ? 'sel' : ''}"><i class="bgdot" style="background:linear-gradient(${b.top},${b.bot})"></i>${b.name}</button>`).join(''));
   $('#camBtn').onclick = cycleCam;
   $('#muteBtn').onclick = () => { muted = !muted; store.set('muted', muted); setMuteIcon(); if (!muted) sfx('tap'); };
@@ -463,7 +422,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 function showHint() {
   if (store.get('seen')) return;
   const h = $('#hint');
-  h.innerHTML = `${ic('hand')}<div>左右拖曳，360° 欣賞造型</div><small>雙指縮放 · 點兩下看臉部特寫</small>`;
+  h.innerHTML = `${ic('hand')}<div>雙指放大，看清楚妝容和穿搭</div><small>點兩下切換臉部特寫</small>`;
   h.classList.remove('off');
   const hide = () => { h.classList.add('off'); store.set('seen', 1); };
   setTimeout(hide, 5200); $('#stage').addEventListener('pointerdown', hide, { once: true });
@@ -523,8 +482,7 @@ function inspoPanel() {
 function hairPanel() {
   const s = sub.hair, h = look.hair;
   let out = `<div class="subs" data-sx="hair">${HAIR_TABS.map(([id, nm]) => chip(nm, id === s, `data-act="sub" data-tab="hair" data-sub="${id}"`)).join('')}</div>`;
-  if (s === 'style') out += `<div class="grid">${HAIR_STYLES.map((x) => thumbCard(`h:${x.id}:${h.bangs}`, x.name, h.style === x.id, `data-act="hstyle" data-id="${x.id}"`, fits(x.tags))).join('')}</div>`;
-  else if (s === 'bangs') out += `<div class="grid">${BANGS.map((x) => thumbCard(`h:${h.style}:${x.id}`, x.name, h.bangs === x.id, `data-act="hbangs" data-id="${x.id}"`)).join('')}</div>`;
+  if (s === 'style') out += `<div class="grid">${shownHair().map((x) => thumbCard('h:' + x.id, x.name, h.style === x.id, `data-act="hstyle" data-id="${x.id}"`, fits(x.tags))).join('')}</div>`;
   else if (s === 'color') out += sec('髮色') + swatches(HAIR_COLORS, h.base, 'data-act="hcolor" data-key="base"');
   else {
     out += `<div class="chips">${STREAKS.map((x) => chip(x.name, h.streak === x.id, `data-act="hstreak" data-id="${x.id}"`)).join('')}</div>`;
@@ -546,7 +504,7 @@ function makeupPanel() {
 }
 const mkCard = (key, id, nm, sel) => `<button class="card${sel ? ' sel' : ''}" data-act="mk" data-key="${key}" data-id="${id}" aria-pressed="${sel}"><span class="ph"><canvas width="128" height="128" data-mk="${key}:${id}"></canvas></span><span class="nm">${nm}</span></button>`;
 function slotPanel(t) {
-  const slots = t.slots, slot = slots.length > 1 ? sub[t.id] : slots[0];
+  const slots = t.slots.filter((x) => bySlot(x).length), slot = slots.length > 1 ? sub[t.id] : slots[0];
   const spec = look.items[slot], it = spec && ITEM[spec.id];
   const m = (it && slotMode[slot]) || 'style';
   let h = '';
@@ -575,16 +533,16 @@ function closetPanel() {
 }
 
 // Thumbnails come from the idle renderer; makeup and fabric samples are drawn a few per frame.
-const io = new IntersectionObserver((ents) => { for (const e of ents) if (e.isIntersecting) { io.unobserve(e.target); loadThumb(e.target); } }, { root: document.getElementById('panel'), rootMargin: '160px' });
+const io = new IntersectionObserver((ents) => { for (const e of [...ents].reverse()) if (e.isIntersecting) { io.unobserve(e.target); loadThumb(e.target); } }, { root: document.getElementById('panel'), rootMargin: '160px' });
 function loadThumb(ph) {
   const k = ph.dataset.k, make = maker(k);
   if (!make) return;
   thumb(k, make, (url) => { if (!ph.isConnected) return; ph.classList.remove('load'); ph.innerHTML = url ? `<img alt="" src="${url}">` : ''; });
 }
 function maker(k) {
-  const [t, a, b] = k.split(':');
+  const [t, a] = k.split(':');
   if (t === 'i') return itemThumb(a);
-  if (t === 'h') return hairThumb(a, b, { base: '#5a3a2a', tip: '#5a3a2a', mode: 'none' }, null, '#f6d7c6');
+  if (t === 'h') return hairThumb(a, 'air', { base: '#6b4a35', tip: '#6b4a35' }, undefined, '#f6d7c6');
   if (t === 'p' && L.PRESET[a]) return lookThumb(L.fromPreset(L.PRESET[a]));
   return null;
 }
@@ -646,7 +604,7 @@ async function openShare() {
   openModal(`<button class="icon-btn x" data-close aria-label="關閉">${ic('close')}</button>
     <h2>分享我的造型</h2><p>存下造型卡發到限動，或把造型代碼傳給朋友，貼上就能換上同一套。</p>
     <div class="cardwrap" id="cardWrap"><div class="ring"></div></div>
-    <div class="btns"><button class="btn pri wide" id="saveImg" disabled>${ic('download')}儲存圖片</button>${canRecord(stage.renderer.domElement) ? `<button class="btn wide" data-act="video">${ic('video')}錄 360° 影片</button>` : ''}</div>
+    <div class="btns"><button class="btn pri wide" id="saveImg" disabled>${ic('download')}儲存圖片</button></div>
     <div class="lab">造型代碼</div>
     <div class="codein"><input class="codebox" id="codeBox" readonly value="${esc(link)}" aria-label="造型代碼"><button class="btn dark" data-act="copy">${ic('copy')}複製</button></div>`,
   () => () => { gone = true; if (url) URL.revokeObjectURL(url); });
@@ -665,33 +623,6 @@ async function openShare() {
     if (r === 'saved') toast('造型卡已儲存'); else if (r === 'fallback') toast('長按或右鍵點圖片就能儲存');
   };
 }
-async function startVideo() {
-  if (recording) return;
-  closeModal(); closePop(); recording = true; intro = null;
-  document.body.classList.add('rec');
-  const bar = $('#recProg'); bar.style.width = '0%';
-  try {
-    const { blob, ext } = await record360(stage, { seconds: 6, onProgress: (k) => { bar.style.width = (k * 100).toFixed(1) + '%'; } });
-    document.body.classList.remove('rec'); recording = false;
-    if (!blob.size) throw new Error('empty video');
-    showVideo(blob, ext);
-  } catch (e) {
-    console.warn(e); stage.endRecording(); document.body.classList.remove('rec'); recording = false;
-    toast('這個瀏覽器無法錄影，可以改存造型卡');
-  }
-}
-function showVideo(blob, ext) {
-  const url = URL.createObjectURL(blob);
-  openModal(`<button class="icon-btn x" data-close aria-label="關閉">${ic('close')}</button><h2>360° 造型影片</h2><p>存下來就能發到短影音或限動。</p>
-    <video class="shot" id="vid" src="${url}" autoplay loop muted playsinline></video>
-    <div class="btns"><button class="btn pri wide" id="saveVid">${ic('download')}儲存影片</button></div>`, () => () => URL.revokeObjectURL(url));
-  $('#vid').onerror = () => { const v = $('#vid'); if (v) v.outerHTML = '<p class="note">預覽無法播放，但仍然可以儲存。</p>'; };
-  $('#saveVid').onclick = async () => {
-    const r = await saveBlob(blob, `glam360-360-${Date.now().toString(36)}.${ext}`);
-    if (r === 'saved') toast('影片已儲存'); else if (r === 'fallback') toast('右鍵點影片，選「另存影片」就能儲存');
-  };
-}
-
 // ---------- sound: tiny synth, nothing to download ----------
 let actx = null;
 function audio() {

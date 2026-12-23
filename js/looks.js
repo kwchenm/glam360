@@ -1,10 +1,10 @@
 // The look: what she wears, her hair and makeup. Presets, the daily theme,
 // the stylist score, a random stylist and a short code for sharing.
-import { ITEMS, ITEM, TAGS, bySlot } from './items.js';
-import { HAIR_STYLES, BANGS, HAIR_COLORS, STREAKS } from './hair.js';
+import { ITEMS, ITEM, TAGS, bySlot, isHidden } from './items.js';
+import { HAIR_STYLES, BANGS, HAIR_COLORS, STREAKS, shownHair } from './hair.js';
 import { OPT, PALETTE, MK_DEFAULT } from './face.js';
 import { PATTERNS, FINISHES } from './tex.js';
-import { POSES } from './body.js';
+import { POSES } from './poses.js';
 import { BGS } from './stage.js';
 import { hex2hsl, hex2rgb, rgb2hex, hueDist, rng, hashStr } from './util.js';
 
@@ -23,8 +23,8 @@ export const THEMES = [
   { id: 'office', name: '質感通勤', desc: '俐落剪裁加上溫柔色，上班也要好看', tags: ['office', 'elegant', 'french'], bg: 'cream', colors: ['#efe2d0', '#2b2b33', '#c9a27a', '#ffffff'] },
   { id: 'y2k', name: '甜酷 Y2K', desc: '短版上衣、厚底鞋、愛心墨鏡，甜與酷一次擁有', tags: ['y2k', 'cool', 'street', 'cute'], bg: 'night', colors: ['#ff7aa2', '#9ad0e0', '#1d1d22', '#f4c4d4'] },
   { id: 'ballet', name: '芭蕾少女', desc: '紗裙、暖腿套與平底鞋，輕盈又溫柔', tags: ['ballet', 'sweet', 'elegant'], bg: 'blush', colors: ['#f6c9d6', '#fff4ec', '#f4a6c0', '#ffffff'] },
-  { id: 'gala', name: '紅毯之夜', desc: '禮服、高跟鞋和閃亮飾品，今晚妳是主角', tags: ['party', 'luxe', 'elegant'], bg: 'night', colors: ['#c8304a', '#1d1a1c', '#e9c77b', '#2a2f5a'] },
-  { id: 'beach', name: '海島度假', desc: '草帽、露肩上衣和涼鞋，帶著陽光出發', tags: ['beach', 'casual', 'forest'], bg: 'beach', colors: ['#9ad0e0', '#ffffff', '#f4ead8', '#ffb56b'] },
+  { id: 'gala', name: '紅毯之夜', desc: '禮服、公主鞋和閃亮飾品，今晚妳是主角', tags: ['party', 'luxe', 'elegant'], bg: 'night', colors: ['#c8304a', '#1d1a1c', '#e9c77b', '#2a2f5a'] },
+  { id: 'beach', name: '海島度假', desc: '草帽、荷葉領上衣和涼鞋，帶著陽光出發', tags: ['beach', 'casual', 'forest'], bg: 'beach', colors: ['#9ad0e0', '#ffffff', '#f4ead8', '#ffb56b'] },
   { id: 'street', name: '街頭運動', desc: '帽T、運動褲與球鞋，舒服才是王道', tags: ['street', 'sporty', 'casual'], bg: 'sky', colors: ['#d9d2e9', '#1d1a1c', '#ffffff', '#b9b2a6'] },
   { id: 'winter', name: '冬日暖暖', desc: '羽絨、圍巾和毛帽，冷天也要可愛', tags: ['winter', 'casual', 'cute'], bg: 'xmas', colors: ['#f4f0ea', '#c8304a', '#c9a27a', '#4a6fa5'] },
   { id: 'forest', name: '森林系女孩', desc: '碎花、蛋糕裙與花環，像走進童話森林', tags: ['forest', 'sweet', 'retro'], bg: 'sakura', colors: ['#f4ead8', '#c98a6b', '#6f9a5a', '#fffaf4'] },
@@ -122,7 +122,7 @@ export function normalize(s) {
   const out = { skin: typeof s?.skin === 'string' ? s.skin : PALETTE.skin[1], hair: {}, mk: { ...MK_DEFAULT }, items: {}, pose: 'stand', bg: 'blush' };
   const h = s?.hair || {};
   out.hair = {
-    style: HAIR_STYLES.some((x) => x.id === h.style) ? h.style : 'long', bangs: BANGS.some((x) => x.id === h.bangs) ? h.bangs : 'air',
+    style: shownHair().some((x) => x.id === h.style) ? h.style : 'long', bangs: BANGS.some((x) => x.id === h.bangs) ? h.bangs : 'air',
     base: isHex(h.base) ? h.base : '#4a3226', tip: isHex(h.tip) ? h.tip : isHex(h.base) ? h.base : '#4a3226', streak: STREAKS.some((x) => x.id === h.streak) ? h.streak : 'none',
   };
   const mk = s?.mk || {};
@@ -132,7 +132,7 @@ export function normalize(s) {
   out.mk.extras = Array.isArray(mk.extras) ? mk.extras.filter((e) => OPT.extras.some(([id]) => id === e)) : [...MK_DEFAULT.extras];
   for (const [slot, spec] of Object.entries(s?.items || {})) {
     const it = spec && ITEM[spec.id];
-    if (!it || it.slot !== slot) continue;
+    if (!it || it.slot !== slot || isHidden(it.id)) continue;
     const r = { id: it.id };
     if (isHex(spec.c1)) r.c1 = spec.c1;
     if (isHex(spec.c2)) r.c2 = spec.c2;
@@ -273,7 +273,7 @@ export function scoreLook(s, theme) {
   const tips = [];
   if (fit < 0.7) tips.push(`想更貼近「${theme.name}」？試試標有 ${theme.tags.slice(0, 2).map((t) => TAGS[t]).join('、')} 的單品`);
   if (color < 0.75) tips.push('顏色有點多，留一兩個主色、其他用黑白米色搭配會更和諧');
-  if (complete < 0.8) tips.push(accN < 2 ? '加一兩件配件（包包、耳環、帽子）會讓造型更完整' : '別忘了穿上鞋子');
+  if (complete < 0.8) tips.push(accN < 2 ? '加一兩件配件（耳環、帽子、髮飾）會讓造型更完整' : '別忘了穿上鞋子');
   if (makeup < 0.7) tips.push('妝容再加點眼影或腮紅，氣色會更好');
   if (creative < 0.6) tips.push('試著換個顏色或圖案，做出自己的風格');
   const praise = [];
@@ -314,6 +314,7 @@ export function randomLook(seed = Date.now(), themeId = null) {
   const pats = theme.tags.flatMap((t) => THEME_PATS[t] || []);
   const items = {};
   const wear = (slot, it) => {
+    if (!it) return;
     const spec = { id: it.id };
     if (!it.solid && R() < 0.75) { spec.c1 = nextC(); spec.c2 = pal[(ci + 1) % pal.length]; }
     if (!it.solid && !it.noPat && pats.length && R() < 0.22 && ['top', 'bottom', 'dress', 'outer'].includes(slot)) spec.pat = pick(pats);
@@ -328,8 +329,7 @@ export function randomLook(seed = Date.now(), themeId = null) {
   wear('shoes', wpick(bySlot('shoes')));
   for (const [slot, p] of [['hat', 0.28], ['hairacc', 0.35], ['ear', 0.6], ['neck', 0.4], ['glasses', 0.12], ['bag', 0.5]]) if (R() < p) wear(slot, wpick(bySlot(slot)));
   if (items.hat && items.hairacc) delete items.hairacc;
-  const hsW = HAIR_STYLES.map((h) => ({ ...h, tags: h.tags }));
-  const hs = wpick(hsW);
+  const hs = wpick(shownHair());
   const natural = HAIR_COLORS.slice(0, 9), fancy = HAIR_COLORS.slice(11);
   const base = R() < 0.75 ? pick(natural) : pick(fancy);
   const streak = R() < 0.3 ? pick(STREAKS.slice(1)).id : 'none';

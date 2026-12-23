@@ -1,6 +1,6 @@
-// Everything loaded before the game starts: the Blender-built skin, the face art
-// and the fabric tiles (both drawn with Gemini).
-export const ASSET = { skin: null, eyes: null, lids: null, eyeInfo: null, mouths: null, mouthInfo: null, tiles: {} };
+// What the game loads: the drawn doll, the face art and the fabric tiles (all drawn with
+// Gemini) before it starts; each piece of clothing and hair when it is first needed.
+export const ASSET = { eyes: null, lids: null, eyeInfo: null, mouths: null, mouthInfo: null, tiles: {}, art: null, base: null };
 export const TILES = ['stripe', 'vstripe', 'plaid', 'gingham', 'hound', 'dots', 'floral', 'heart', 'star', 'leopard', 'argyle', 'peony', 'cable', 'straw', 'bow', 'berry', 'cloud', 'cat'];
 
 const url = (p) => new URL(`../assets/${p}`, import.meta.url).href;
@@ -16,16 +16,18 @@ export const image = (p) => new Promise((ok, fail) => {
   im.src = url(p);
 });
 
-// assets/chibi.bin: "CHB1", header length, JSON header, then raw arrays.
-function parseSkin(buf) {
-  const len = new DataView(buf).getUint32(4, true);
-  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, len)));
-  const T = { f: Float32Array, b: Int8Array, B: Uint8Array, H: Uint16Array };
-  for (const part of [meta.body, meta.head]) {
-    for (const [k, v] of Object.entries(part)) if (v && typeof v === 'object') part[k] = new T[v.type](buf, 8 + len + v.off, v.n);
+// Pictures of clothes and hair, kept once loaded.
+const loaded = new Map(), pending = new Map();
+export const got = (p) => loaded.get(p) || null;
+export function fetchImage(p) {
+  if (loaded.has(p)) return Promise.resolve(loaded.get(p));
+  if (!pending.has(p)) {
+    pending.set(p, image(p).then((im) => { loaded.set(p, im); pending.delete(p); return im; },
+      (e) => { pending.delete(p); throw e; }));
   }
-  return meta;
+  return pending.get(p);
 }
+
 // A grayscale tile becomes a white stencil whose alpha is the ink.
 function stencil(im) {
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
@@ -36,15 +38,15 @@ function stencil(im) {
   return c;
 }
 
-let pending = null;
+let starting = null;
 export function loadAssets() {
-  pending = pending || (async () => {
-    const [skin, eyes, lids, eyeInfo, mouths, mouthInfo] = await Promise.all([
-      get('chibi.bin', 'arrayBuffer'), image('face/eyes.webp'), image('face/lids.webp'), get('face/eyes.json', 'json'),
-      image('face/mouths.webp'), get('face/mouths.json', 'json'),
+  starting = starting || (async () => {
+    const [art, base, eyes, lids, eyeInfo, mouths, mouthInfo] = await Promise.all([
+      get('2d/manifest.json', 'json'), fetchImage('2d/base.webp'), image('face/eyes.webp'), image('face/lids.webp'),
+      get('face/eyes.json', 'json'), image('face/mouths.webp'), get('face/mouths.json', 'json'),
     ]);
     await Promise.all(TILES.map(async (n) => { ASSET.tiles[n] = stencil(await image(`patterns/${n}.png`)); }));
-    Object.assign(ASSET, { skin: parseSkin(skin), eyes, lids, eyeInfo, mouths, mouthInfo });
+    Object.assign(ASSET, { art, base, eyes, lids, eyeInfo, mouths, mouthInfo });
   })();
-  return pending;
+  return starting;
 }

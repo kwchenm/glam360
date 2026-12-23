@@ -1,9 +1,6 @@
-// Fabric patterns drawn on canvas, procedural normal maps and the material presets.
-import * as THREE from 'three';
+// Fabric patterns drawn on canvas, and the finishes a piece can have.
 import { mix, shade, rng, lum } from './util.js';
 import { ASSET } from './assets.js';
-
-export const TILE = 0.06; // metres per UV unit used by garment geometry
 
 export const PATTERNS = [
   ['solid', '素色', 1], ['stripe', '橫條紋', 0.06], ['vstripe', '直條紋', 0.06], ['plaid', '格紋', 0.1],
@@ -164,127 +161,6 @@ function paintPattern(ctx, pat, c1, c2, s) {
   for (const [dx, dy] of o ? [[0, 0], [o, 0], [-o, 0], [0, o], [0, -o]] : [[0, 0]]) ctx.drawImage(ink, dx, dy, s, s);
 }
 
-// Texture cache with reference counts, so unused colourways are freed.
-const cache = new Map();
-function getTex(key, make) {
-  let e = cache.get(key);
-  if (!e) {
-    e = { tex: make(), refs: 0, t: 0 };
-    cache.set(key, e);
-    if (cache.size > 40) {
-      const free = [...cache.entries()].filter(([, v]) => v.refs <= 0).sort((p, q) => p[1].t - q[1].t);
-      for (const [k, v] of free.slice(0, cache.size - 40)) { v.tex.dispose(); cache.delete(k); }
-    }
-  }
-  e.t = performance.now();
-  return e;
-}
-function patternTex(pat, c1, c2) {
-  return getTex(`p|${pat}|${c1}|${c2}`, () => {
-    const s = pat === 'peony' && !ASSET.tiles[pat] ? 512 : 256, cv = cnv(s), ctx = cv.getContext('2d');
-    paintPattern(ctx, pat, c1, c2, s);
-    const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    const r = TILE / (PAT[pat]?.size || 0.06); t.repeat.set(r, r);
-    return t;
-  });
-}
-
-// ---- normal maps from height fields ----
-function heightToNormal(h, s, strength) {
-  const cv = cnv(s), ctx = cv.getContext('2d'), img = ctx.createImageData(s, s), d = img.data;
-  const H = (x, y) => h[((y + s) % s) * s + ((x + s) % s)];
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-    const dx = (H(x + 1, y) - H(x - 1, y)) * strength, dy = (H(x, y + 1) - H(x, y - 1)) * strength;
-    const l = Math.hypot(dx, dy, 1), k = (y * s + x) * 4;
-    d[k] = (-dx / l * 0.5 + 0.5) * 255; d[k + 1] = (dy / l * 0.5 + 0.5) * 255; d[k + 2] = (1 / l * 0.5 + 0.5) * 255; d[k + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  return cv;
-}
-const NMAPS = {};
-export function normalMap(kind) {
-  if (NMAPS[kind]) return NMAPS[kind];
-  const s = 128, h = new Float32Array(s * s), R = rng(kind.length * 31);
-  let strength = 2, size = 0.02;
-  if (kind === 'knit') {
-    size = 0.024;
-    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-      const cx = x % 16 - 8, cy = (y + (Math.abs(cx) * 0.9)) % 16;
-      h[y * s + x] = Math.sin((cy / 16) * Math.PI) * (1 - Math.abs(cx) / 9) + (Math.abs(cx) < 1 ? -0.6 : 0);
-    }
-    strength = 3;
-  } else if (kind === 'sequin') {
-    size = 0.018; strength = 6;
-    const cell = 16;
-    for (let cyi = 0; cyi < s / cell; cyi++) for (let cxi = 0; cxi < s / cell; cxi++) {
-      const tx = (R() - 0.5) * 2.2, ty = (R() - 0.5) * 2.2, ox = (cyi % 2) * cell / 2;
-      for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {
-        const px = (cxi * cell + x + ox) % s, py = cyi * cell + y, dx = x - cell / 2, dy = y - cell / 2;
-        if (dx * dx + dy * dy < (cell / 2 - 1) ** 2) h[py * s + px] = 1 + (dx * tx + dy * ty) * 0.08;
-      }
-    }
-  } else if (kind === 'fur') {
-    size = 0.03; strength = 4;
-    for (let k = 0; k < 900; k++) {
-      const x0 = R() * s | 0, y0 = R() * s | 0, r = 2 + R() * 4;
-      for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { const dd = (x * x + y * y) / (r * r); if (dd < 1) h[((y0 + y + s) % s) * s + ((x0 + x + s) % s)] += (1 - dd) * 0.5; }
-    }
-  } else if (kind === 'leather') {
-    size = 0.05; strength = 1.5;
-    for (let k = 0; k < s * s; k++) h[k] = R() * 0.3;
-    for (let k = 0; k < 300; k++) { const x0 = R() * s | 0, y0 = R() * s | 0; for (let q = 0; q < 6; q++) h[((y0 + q) % s) * s + ((x0 + q * 2) % s)] -= 0.5; }
-  } else if (kind === 'denim') {
-    size = 0.012; strength = 1.6;
-    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) h[y * s + x] = ((x + y) % 8 < 4 ? 1 : 0) + R() * 0.2;
-  } else if (kind === 'hair') {
-    size = 1; strength = 1.2;
-    const col = Array.from({ length: s }, () => R());
-    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) h[y * s + x] = col[x] * 0.7 + Math.sin(x * 0.9) * 0.1;
-  }
-  const t = new THREE.CanvasTexture(heightToNormal(h, s, strength));
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  const r = kind === 'hair' ? 1 : TILE / size; t.repeat.set(r, r);
-  NMAPS[kind] = t;
-  return t;
-}
-
-// ---- materials ----
-export function clothMat() {
-  const m = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness: 0.85 });
-  m.userData.spec = {};
-  return m;
-}
-
-// Apply colour / pattern / finish to a garment material in place.
-export function applyCloth(m, { c1 = '#ffffff', c2 = '#333333', pat = 'solid', fin = 'cotton' }) {
-  const old = m.userData.spec || {};
-  if (old.key) { const e = cache.get(old.key); if (e) e.refs--; }
-  let key = null;
-  if (hasPattern(pat)) {
-    key = `p|${pat}|${c1}|${c2}`;
-    const e = patternTex(pat, c1, c2); e.refs++;
-    m.map = e.tex; m.color.set('#ffffff');
-  } else { m.map = null; m.color.set(c1); }
-  m.roughness = 0.86; m.metalness = 0; m.sheen = 0.35; m.sheenRoughness = 0.8; m.sheenColor.set(shade(c1, 0.3));
-  m.clearcoat = 0; m.clearcoatRoughness = 0.3; m.iridescence = 0; m.normalMap = null; m.transparent = false; m.opacity = 1; m.depthWrite = true;
-  m.normalScale.set(1, 1);
-  switch (fin) {
-    case 'satin': m.roughness = 0.34; m.sheen = 1; m.sheenRoughness = 0.28; m.sheenColor.set(shade(c1, 0.55)); break;
-    case 'velvet': m.roughness = 0.95; m.sheen = 1; m.sheenRoughness = 0.42; m.sheenColor.set(shade(c1, 0.5)); if (!m.map) m.color.set(shade(c1, -0.12)); break;
-    case 'leather': m.roughness = 0.4; m.sheen = 0; m.clearcoat = 0.6; m.clearcoatRoughness = 0.35; m.normalMap = normalMap('leather'); m.normalScale.set(0.4, 0.4); break;
-    case 'knit': m.roughness = 0.96; m.sheen = 0.6; m.sheenRoughness = 0.7; m.normalMap = normalMap('knit'); m.normalScale.set(0.9, 0.9); break;
-    case 'sequin': m.roughness = 0.24; m.metalness = 0.6; m.sheen = 0; m.iridescence = 0.3; m.normalMap = normalMap('sequin'); m.normalScale.set(1.2, 1.2); break;
-    case 'sheer': m.roughness = 0.6; m.sheen = 0.8; m.sheenRoughness = 0.5; m.transparent = true; m.opacity = 0.55; m.depthWrite = false; break;
-    case 'fur': m.roughness = 1; m.sheen = 1; m.sheenRoughness = 0.9; m.sheenColor.set(shade(c1, 0.6)); m.normalMap = normalMap('fur'); m.normalScale.set(1.3, 1.3); break;
-    default: if (pat === 'denim') { m.normalMap = normalMap('denim'); m.normalScale.set(0.5, 0.5); }
-  }
-  const prog = `${!!m.map}|${!!m.normalMap}|${m.transparent}|${m.iridescence > 0}|${m.clearcoat > 0}`;
-  if (old.prog !== prog) m.needsUpdate = true;
-  m.userData.spec = { c1, c2, pat, fin, key, prog };
-  return m;
-}
-
 // Flat sample of a fabric for the picker, tiled at roughly its real scale.
 export function patternSwatch(out, pat, c1, c2) {
   const o = out.getContext('2d'), W = out.width, H = out.height;
@@ -297,30 +173,4 @@ export function patternSwatch(out, pat, c1, c2) {
   o.fillStyle = p; o.fillRect(0, 0, W, H);
 }
 
-// Free a garment material and its share of the pattern cache.
-export function releaseCloth(m) {
-  const k = m.userData.spec?.key;
-  if (k) { const e = cache.get(k); if (e) e.refs--; }
-  m.dispose();
-}
-
-const SOLID = {
-  metal: { metalness: 1, roughness: 0.22 },
-  pearl: { roughness: 0.18, sheen: 1, sheenColor: '#ffd9ea', sheenRoughness: 0.3, clearcoat: 1, iridescence: 0.7 },
-  gem: { roughness: 0.04, metalness: 0.15, clearcoat: 1, iridescence: 0.4, envMapIntensity: 2.2 },
-  patent: { roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 },
-  plastic: { roughness: 0.35, clearcoat: 0.4 },
-  rubber: { roughness: 0.82 },
-  matte: { roughness: 0.85, sheen: 0.3, sheenRoughness: 0.8 },
-  glass: { roughness: 0.05, transparent: true, opacity: 0.45, depthWrite: false, clearcoat: 1 },
-};
-export function solidMat(kind, color) {
-  const o = { ...SOLID[kind] }, m = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide });
-  for (const [k, v] of Object.entries(o)) { if (k === 'sheenColor') m.sheenColor.set(v); else m[k] = v; }
-  m.color.set(color);
-  m.userData.kind = kind;
-  return m;
-}
-export function setSolid(m, color) { m.color.set(color); if (m.userData.kind === 'matte') m.sheenColor.set(shade(color, 0.3)); }
-
-export { cnv, heartPath, starPath, flower };
+export { cnv, heartPath, starPath, flower, hasPattern, paintPattern };

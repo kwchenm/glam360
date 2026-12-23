@@ -1,32 +1,16 @@
-// Picture cards for items, hairstyles and preset looks, rendered one at a time in
-// idle moments on a second small renderer and kept as data URLs.
-import * as THREE from 'three';
-import { Thumbs } from './stage.js';
-import { itemPreview, Dresser } from './outfit.js';
-import { createRig, snapPose, skinMaterial } from './body.js';
-import { buildHair } from './hair.js';
-import { FacePainter } from './face.js';
+// Picture cards for items, hairstyles and preset looks, drawn one at a time with a short
+// pause between them and kept as data URLs.
+import { ITEM } from './items.js';
+import { fetchImage } from './assets.js';
+import { paintDoll, fetchLook, itemLayer, hasArt, DOLL } from './doll.js';
+import { canvas } from './tint.js';
 import { normalize } from './looks.js';
 
-let T = null, face = null, faceMat = null;
 const cache = new Map(), waiting = new Map(), queue = [];
 let busy = false, isBusy = () => false;
-// The game tells us when the player is touching the stage, so heavy renders wait.
+// The game tells us when the player is touching the stage, so drawing waits.
 export function setBusyCheck(f) { isBusy = f; }
-function thumbs() { if (!T) T = new Thumbs(132); return T; }
-function faceKit(mk, skin) {
-  if (!face) {
-    face = new FacePainter(0.3);
-    faceMat = skinMaterial(); faceMat.color.set('#ffffff'); faceMat.map = face.texOpen;
-  }
-  face.draw(mk, skin);
-  return faceMat;
-}
-// Free what this thumbnail made; skin geometry is shared with the main figure, so it stays.
-function dispose(rig, hair) {
-  hair.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose?.(); } });
-}
-// Ask for a picture; cb(url) runs now if cached or later when rendered. Front of the queue wins.
+// Ask for a picture; cb(url) runs now if cached or later when drawn. Front of the queue wins.
 export function thumb(key, make, cb) {
   if (cache.has(key)) { cb(cache.get(key)); return; }
   if (waiting.has(key)) { waiting.get(key).push(cb); const i = queue.findIndex((j) => j.key === key); if (i > 0) queue.unshift(...queue.splice(i, 1)); return; }
@@ -37,62 +21,69 @@ export const cached = (key) => cache.get(key);
 function pump() {
   if (busy || !queue.length) return;
   busy = true;
-  const go = () => {
+  const go = async () => {
     if (isBusy()) { busy = false; setTimeout(pump, 160); return; }
     const job = queue.shift();
     let url = '';
-    try { url = job.make(thumbs()); } catch (e) { console.warn('thumb', job.key, e); }
-    cache.set(job.key, url);
+    try { url = await job.make(); } catch (e) { console.warn('thumb', job.key, e); }
+    if (url) cache.set(job.key, url);
     (waiting.get(job.key) || []).forEach((f) => f(url)); waiting.delete(job.key);
     busy = false;
-    setTimeout(pump, 16);
+    pump();
   };
-  (window.requestIdleCallback || ((f) => setTimeout(f, 30)))(go, { timeout: 300 });
+  setTimeout(go, 12);
 }
-const out = (n = 176) => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
+
+const SIZE = 176;
+const PLAIN = { eye: 'round', expr: 'smile', shadow: 'none', liner: 'none', blush: 'none', extras: [] };
+const figure = (items, hair, skin = '#f6d7c6', mk = PLAIN) => ({ skin, hair, mk, items });
+const MODEL_HAIR = { style: 'bob', bangs: 'air', base: '#6b4a35', tip: '#6b4a35', streak: 'none' };
+// pieces that only make sense on the doll: [centre x, centre y, width] of the crop
+const ON_DOLL = { hat: [479, 250, 470], hairacc: [479, 250, 470], glasses: [479, 345, 300], ear: [350, 385, 150], neck: [479, 545, 250] };
+
+// A square piece of the doll as a data URL.
+function crop(look, [cx, cy, w]) {
+  const c = canvas(SIZE, SIZE), x = c.getContext('2d'), k = SIZE / w;
+  x.setTransform(k, 0, 0, k, SIZE / 2 - cx * k, SIZE / 2 - cy * k);
+  x.imageSmoothingQuality = 'high';
+  paintDoll(x, look);
+  return c.toDataURL('image/png');
+}
 
 export function itemThumb(id) {
-  return (t) => {
-    const p = itemPreview(id); if (!p) return '';
-    const c = out(176);
-    t.shot(p.group, c, { yaw: 0.45, pitch: 0.12, pad: 1.18 });
-    p.dispose();
+  return async () => {
+    if (!hasArt(id)) return '';
+    const slot = ITEM[id].slot;
+    if (ON_DOLL[slot]) {
+      const look = figure({ [slot]: { id } }, MODEL_HAIR);
+      // earrings hide behind a bob, so the ear crop has no hair
+      if (slot === 'ear') look.hair = { ...MODEL_HAIR, style: 'none' };
+      await fetchLook(look);
+      return crop(look, ON_DOLL[slot]);
+    }
+    await fetchImage(`2d/items/${id}.webp`);
+    const l = itemLayer({ id }), [, , w, h] = l.box;
+    const c = canvas(SIZE, SIZE), x = c.getContext('2d'), k = SIZE / (Math.max(w, h) * 1.12);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(l.pic, (SIZE - w * k) / 2, (SIZE - h * k) / 2, w * k, h * k);
     return c.toDataURL('image/png');
   };
 }
 export function hairThumb(style, bangs, colors, mk, skin) {
-  return (t) => {
-    const fm = faceKit(mk, skin);
-    const rig = createRig({ body: false, head: true, faceMat: fm });
-    rig.mat.color.set(skin);
-    const hair = buildHair(style, bangs, colors);
-    rig.skull.add(hair);
-    rig.root.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(rig.skull);
-    const c = out(176);
-    t.shot(rig.root, c, { yaw: 0.55, pitch: 0.08, box, pad: 1.08 });
-    dispose(rig, hair); rig.mat.dispose();
-    return c.toDataURL('image/png');
+  return async () => {
+    const look = figure({}, { style, bangs, base: colors.base, tip: colors.tip, streak: 'none' }, skin);
+    await fetchLook(look);
+    return crop(look, [479, 385, 640]);
   };
 }
 export function lookThumb(lookIn, w = 150, h = 240) {
-  return (t) => {
+  return async () => {
     const look = normalize(lookIn);
-    const fm = faceKit(look.mk, look.skin);
-    const rig = createRig({ faceMat: fm, skin: skinMaterial() });
-    rig.mat.color.set(look.skin);
-    const hair = buildHair(look.hair.style, look.hair.bangs, { base: look.hair.base, tip: look.hair.tip, streak: look.hair.tip, mode: look.hair.streak });
-    rig.skull.add(hair);
-    const d = new Dresser(rig);
-    d.build(look.items, hair);
-    snapPose(rig, look.pose);
-    rig.root.updateMatrixWorld(true); d.update();
-    const box = new THREE.Box3(new THREE.Vector3(-0.42, -0.02, -0.3), new THREE.Vector3(0.42, 1.5, 0.3));
-    const sq = out(240);
-    t.shot(rig.root, sq, { yaw: 0.35, pitch: 0.06, box, pad: 1.0 });
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    c.getContext('2d').drawImage(sq, (sq.width - sq.width * (w / h)) / 2, 0, sq.width * (w / h), sq.height, 0, 0, w, h);
-    d.clear(); dispose(rig, hair); rig.mat.dispose();
+    await fetchLook(look);
+    const s = h / 1225, c = canvas(w, h), x = c.getContext('2d');
+    x.setTransform(s, 0, 0, s, w / 2 - DOLL.cx * s, -30 * s);
+    x.imageSmoothingQuality = 'high';
+    paintDoll(x, look);
     return c.toDataURL('image/png');
   };
 }

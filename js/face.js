@@ -1,7 +1,5 @@
-// Paints the chibi's face (Gemini eye and mouth art, brows, makeup, stickers) onto a
-// canvas that is projected onto the front of the head. Drawing is in metres, y up.
-import * as THREE from 'three';
-import { FACE_AREA } from './chibi.js';
+// Paints the face (Gemini eye and mouth art, brows, makeup, stickers) onto the doll.
+// Drawing is in head space: metres, y up.
 import { ASSET } from './assets.js';
 import { mix, rgba, shade, rng, lerp, clamp, smooth, hex2rgb, lum } from './util.js';
 import { heartPath, starPath } from './tex.js';
@@ -38,7 +36,6 @@ export const MK_DEFAULT = {
 
 
 // ---- where things sit on the head (head space, metres) ----
-const S = FACE_AREA.PX / (2 * FACE_AREA.halfW);
 const EX = 0.116, EY = -0.078;          // iris centres
 const IR = 0.0415;                      // iris height, half
 const MY = -0.186, BY = 0.022, NY = -0.138;
@@ -264,7 +261,7 @@ function mouth(ctx, mk, skin) {
     const yy = y - (art === 'pout' ? 0 : 0.016);
     // on deep skin the lips need a lighter, stronger colour to read
     soft(ctx, 0, yy, 0.032 * L[0], 0.0125 * L[1], 0, dark ? mix(c, '#ff9aa8', 0.45) : c, dark ? 0.95 : fin === 'matte' ? 0.72 : fin === 'gradient' ? 0.85 : 0.55, fin === 'gradient' ? 0.1 : 0.45);
-    if (mk.lip === 'heart') { soft(ctx, -0.009, y + 0.006, 0.01, 0.007, 0, c, 0.6); soft(ctx, 0.009, y + 0.006, 0.01, 0.007, 0, c, 0.6); }
+    if (mk.lip === 'heart') { soft(ctx, -0.0062, y + 0.0032, 0.0095, 0.0062, 0, c, 0.5); soft(ctx, 0.0062, y + 0.0032, 0.0095, 0.0062, 0, c, 0.5); }
   }
   const sx = (i % 3) * CW, sy = Math.floor(i / 3) * CH;
   stamp(ctx, mouthArt(c), sx, sy, CW, CH, e === 'cool' ? 0.008 : 0, y, CW / 2, CH / 2, MOUTH_K * L[0], MOUTH_K * (open ? L[0] : 1), e === 'cool' ? 0.12 : 0);
@@ -290,7 +287,7 @@ function extras(ctx, mk) {
   if (ex.includes('star')) { ctx.fillStyle = '#ffcf4a'; starPath(ctx, -0.172, -0.118, 0.017); ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.0022; ctx.stroke(); dot(ctx, -0.175, -0.114, 0.0028, 'rgba(255,255,255,0.85)'); }
 }
 
-function paint(ctx, mk, blink, skin) {
+function paint(ctx, mk, blink, skin, noseToo = true) {
   const ex = mk.extras || [];
   if (ex.includes('contour')) sides(ctx, () => soft(ctx, 0.198, -0.185, 0.045, 0.085, 0.3, '#a9674f', 0.22, 0.2));
   if (ex.includes('highlight')) {
@@ -300,9 +297,10 @@ function paint(ctx, mk, blink, skin) {
   }
   blush(ctx, mk);
   if (ex.includes('nose')) soft(ctx, 0, NY + 0.004, 0.024, 0.018, 0, mk.blushC, 0.55);
-  // button nose
-  soft(ctx, 0.004, NY - 0.012, 0.014, 0.006, 0, '#c9756a', 0.3);
-  dot(ctx, -0.005, NY + 0.005, 0.0032, 'rgba(255,255,255,0.5)');
+  if (noseToo) {
+    soft(ctx, 0.004, NY - 0.012, 0.014, 0.006, 0, '#c9756a', 0.3);
+    dot(ctx, -0.005, NY + 0.005, 0.0032, 'rgba(255,255,255,0.5)');
+  }
   sides(ctx, () => shadow(ctx, mk));
   for (const s of [1, -1]) eye(ctx, mk, s, blink ? 'closed' : mk.expr === 'wink' && s === 1 ? 'wink' : null, skin);
   if (!blink) sides(ctx, (s) => { if (!(mk.expr === 'wink' && s === 1)) lashes(ctx, mk); });
@@ -312,41 +310,21 @@ function paint(ctx, mk, blink, skin) {
   extras(ctx, mk);
 }
 
-export class FacePainter {
-  constructor(scale = 1) {
-    this.k = scale;
-    const mk = () => { const c = document.createElement('canvas'); c.width = Math.round(FACE_AREA.PX * scale); c.height = Math.round(FACE_AREA.PY * scale); return c; };
-    this.open = mk(); this.closed = mk();
-    this.texOpen = new THREE.CanvasTexture(this.open); this.texClosed = new THREE.CanvasTexture(this.closed);
-    for (const t of [this.texOpen, this.texClosed]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; }
-  }
-  // The whole picture starts as plain skin, so it meets the rest of the head without an edge.
-  ctxOf(c, skin) {
-    const ctx = c.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = skin; ctx.fillRect(0, 0, c.width, c.height);
-    const k = S * this.k;
-    ctx.setTransform(k, 0, 0, -k, (FACE_AREA.PX / 2) * this.k, (FACE_AREA.PY / 2) * this.k + FACE_AREA.cy * k);
-    return ctx;
-  }
-  draw(mk, skin = '#f6d7c6') {
-    mk = { ...MK_DEFAULT, ...mk };
-    paint(this.ctxOf(this.open, skin), mk, false, skin);
-    paint(this.ctxOf(this.closed, skin), mk, true, skin);
-    this.texOpen.needsUpdate = true; this.texClosed.needsUpdate = true;
-  }
+// Paint the face onto the doll. The caller's transform maps head space (metres, y up);
+// the doll picture already has its own nose.
+export function paintFace(ctx, mk, blink, skin) {
+  paint(ctx, { ...MK_DEFAULT, ...mk }, blink, skin, false);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
 
 // Small cropped previews for the makeup picker: [x0, x1, y0, y1] in head space.
 const REG = { eye: [0.04, 0.2, -0.15, 0.012], brow: [0.045, 0.185, -0.03, 0.08], lip: [-0.062, 0.062, -0.235, -0.14], cheek: [0.02, 0.22, -0.23, -0.04], face: [-0.2, 0.2, -0.27, 0.085] };
-let prevPainter = null;
 export function makeupPreview(out, mk, skin, region) {
-  prevPainter = prevPainter || new FacePainter(0.5);
-  const p = prevPainter;
-  paint(p.ctxOf(p.open, skin), { ...MK_DEFAULT, ...mk }, false, skin);
-  const [x0, x1, y0, y1] = REG[region] || REG.face, k = S * p.k;
-  const px = (x) => (FACE_AREA.PX / 2) * p.k + x * k, py = (y) => (FACE_AREA.PY / 2) * p.k - (y - FACE_AREA.cy) * k;
-  const o = out.getContext('2d'), sw = px(x1) - px(x0), sh = py(y0) - py(y1), side = Math.max(sw, sh);
+  const [x0, x1, y0, y1] = REG[region] || REG.face, side = Math.max(x1 - x0, y1 - y0), k = out.width / side;
+  const o = out.getContext('2d');
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over';
   o.fillStyle = skin; o.fillRect(0, 0, out.width, out.height);
-  o.drawImage(p.open, (px(x0) + px(x1)) / 2 - side / 2, (py(y0) + py(y1)) / 2 - side / 2, side, side, 0, 0, out.width, out.height);
+  o.setTransform(k, 0, 0, -k, out.width / 2 - ((x0 + x1) / 2) * k, out.height / 2 + ((y0 + y1) / 2) * k);
+  paint(o, { ...MK_DEFAULT, ...mk }, false, skin);
+  o.setTransform(1, 0, 0, 1, 0, 0);
 }

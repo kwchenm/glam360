@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Glam360 百變穿搭</title>
-<meta name="claude:search" content="Glam360 百變穿搭是一款 3D 換裝與化妝遊戲：在手機上拖曳就能 360 度旋轉人物，替她挑選上衣、裙褲、洋裝、外套、鞋襪、配件、髮型和妝容，每件都能換顏色、圖案和材質。粉嫩的攝影棚畫面裡有每日主題挑戰、造型評分、隨機搭配和造型卡分享，類似時尚穿搭換裝小遊戲。">
+<meta name="claude:search" content="Glam360 百變穿搭是一款紙娃娃換裝與化妝遊戲：在手機上替她挑選上衣、裙褲、洋裝、外套、鞋襪、配件、髮型和妝容，每件都能換顏色、圖案和材質。粉嫩的攝影棚畫面裡有每日主題挑戰、造型評分、隨機搭配和造型卡分享，類似時尚穿搭換裝小遊戲。">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fbe4ea">
-<meta name="description" content="3D 換裝遊戲：360° 旋轉試穿上百件單品，自由搭配髮型與妝容，挑戰每日主題、分享你的穿搭。">
-<meta property="og:title" content="Glam360 百變穿搭｜3D 換裝與化妝遊戲">
-<meta property="og:description" content="手機就能玩的 3D 換裝遊戲：360° 旋轉、上百件單品、髮型妝容自由搭配，挑戰每日主題並分享你的造型。">
+<meta name="description" content="紙娃娃換裝遊戲：上百件單品，自由搭配髮型與妝容，挑戰每日主題、分享你的穿搭。">
+<meta property="og:title" content="Glam360 百變穿搭｜紙娃娃換裝與化妝遊戲">
+<meta property="og:description" content="手機就能玩的紙娃娃換裝遊戲：上百件單品、髮型妝容自由搭配，挑戰每日主題並分享你的造型。">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Glam360 百變穿搭">
 <meta property="og:locale" content="zh_TW">
@@ -17,7 +17,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Playfair+Display:ital,wght@1,600;1,800&display=swap" rel="stylesheet">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
 :root{color-scheme:light;--ink:#2a1620;--cherry:#e8336f;--cherry2:#c81f58;--blush:#fbe4ea;--paper:#fffafb;--line:#f1dce3;--muted:#8a6876;--gold:#f2b33d;--hdr:60px;--sheet:min(46vh,460px);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--claude-color:var(--ink);--claude-background:rgba(255,255,255,.82);--claude-radius:999px;--claude-height:40px;--claude-font-family:"Noto Sans TC",sans-serif}
 :root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
@@ -165,14 +164,7 @@ body.min .toast{bottom:calc(120px + var(--sab))}
 .loader p{margin:10px 0 0;color:var(--muted);font-weight:700}
 .loader .ring{width:46px;height:46px;border-radius:50%;margin:22px auto 0;border:4px solid #f3cad7;border-top-color:var(--cherry);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
-.recbar{position:fixed;z-index:25;left:50%;top:calc(14px + var(--sat));transform:translateX(-50%);background:rgba(42,22,32,.85);color:#fff;border-radius:999px;padding:8px 16px;font-weight:700;display:none;align-items:center;gap:10px}
-.recbar i{width:10px;height:10px;border-radius:50%;background:#ff4d6d;animation:blink 1s infinite}
-.recbar .t{width:120px;height:6px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden}
-.recbar .t b{display:block;height:100%;width:0;background:#fff}
 @keyframes blink{50%{opacity:.3}}
-body.rec .top,body.rec .tools,body.rec .sheet,body.rec .hint,body.rec .toast{display:none}
-body.rec .recbar{display:flex}
-body.rec #stage{inset:0;margin:auto;width:min(100vw,56.25vh);height:min(100vh,177.78vw);border-radius:18px}
 body.rec{background:#2a1620}
 @media(min-width:900px){
   :root{--sheet:0px}
@@ -212,7 +204,7 @@ body.rec{background:#2a1620}
 </head>
 <body>
 <div class="loader" id="loader"><div><div class="logo">Glam<b style="color:var(--cherry)">360</b></div><p id="loadMsg">正在打開衣櫥…</p><div class="ring"></div></div></div>
-<canvas id="stage" aria-label="3D 人物，拖曳可 360 度旋轉，雙指可縮放"></canvas>
+<canvas id="stage" aria-label="紙娃娃人物，雙指可放大，點兩下看臉部"></canvas>
 <header class="top">
   <div class="brand"><span class="logo">Glam<b>360</b></span><small>百變穿搭</small></div>
   <button class="pill theme" id="themeBtn" aria-label="今日主題挑戰與評分"><i class="dot"></i><span id="themeName">今日主題</span><i id="themeBest"></i></button>
@@ -224,8 +216,6 @@ body.rec{background:#2a1620}
 </div>
 <div class="tools r">
   <button class="icon-btn" id="randBtn" data-tip="隨機搭配" aria-label="隨機搭配"></button>
-  <button class="icon-btn" id="spinBtn" data-tip="自動旋轉" aria-label="自動 360 度旋轉"></button>
-  <button class="icon-btn" id="poseBtn" data-tip="姿勢" aria-label="選擇姿勢"></button>
   <button class="icon-btn" id="bgBtn" data-tip="背景" aria-label="選擇背景"></button>
   <button class="icon-btn" id="camBtn" data-tip="鏡頭" aria-label="切換鏡頭遠近"></button>
   <button class="icon-btn" id="muteBtn" data-tip="音效" aria-label="音效開關"></button>
@@ -237,7 +227,6 @@ body.rec{background:#2a1620}
 </section>
 <div class="hint off" id="hint"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div class="recbar" id="recbar"><i></i><span>錄製 360° 影片中</span><span class="t"><b id="recProg"></b></span></div>
 <div class="modal" id="modal" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
 <script type="module" src="js/app.js"></script>
 </body>

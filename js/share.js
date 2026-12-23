@@ -1,4 +1,4 @@
-// Story card image, 360° turntable video, and saving files wherever the page runs.
+// Story card image and saving files wherever the page runs.
 import { ITEM } from './items.js';
 import { styleName } from './looks.js';
 
@@ -34,11 +34,11 @@ function star(x, cx, cy, r, fill) {
   for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.45 : r; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
   x.closePath(); x.fillStyle = fill; x.fill();
 }
-// 1080 x 1920 card: the 3D shot on top, a white label with the theme, score and pieces below.
+// 1080 x 1920 card: the doll on top, a white label with the theme, score and pieces below.
 export async function storyCard(stage, look, theme, score) {
   await fontsReady();
   const W = 1080, Hh = 1920, panel = 560;
-  const shot = stage.capture(W, Hh, { x: 0, y: 170, w: W, h: Hh - 170 - panel + 40 }, { focus: 'full', pitch: 0.06 });
+  const shot = stage.capture(W, Hh, { x: 0, y: 232, w: W, h: Hh - 232 - panel - 4 }, { focus: 'full' });
   const c = document.createElement('canvas'); c.width = W; c.height = Hh;
   const x = c.getContext('2d');
   x.drawImage(shot, 0, 0);
@@ -47,7 +47,7 @@ export async function storyCard(stage, look, theme, score) {
   x.fillStyle = INK; x.textBaseline = 'alphabetic';
   x.font = `italic 800 92px ${SERIF}`; x.fillText('Glam', 72, 150);
   const gw = x.measureText('Glam').width; x.fillStyle = CHERRY; x.fillText('360', 72 + gw, 150);
-  x.fillStyle = INK; x.font = `700 34px ${SANS}`; x.fillText('百變穿搭 · 3D 換裝', 78, 200);
+  x.fillStyle = INK; x.font = `700 34px ${SANS}`; x.fillText('百變穿搭 · 紙娃娃換裝', 78, 200);
   const top = Hh - panel - 30;
   x.save(); x.shadowColor = 'rgba(42,22,32,0.18)'; x.shadowBlur = 40; x.shadowOffsetY = 10;
   rrect(x, 56, top, W - 112, panel - 26, 44); x.fillStyle = 'rgba(255,255,255,0.95)'; x.fill(); x.restore();
@@ -70,32 +70,3 @@ export async function storyCard(stage, look, theme, score) {
   return c;
 }
 export const toBlob = (c, type = 'image/png', q) => new Promise((r) => c.toBlob(r, type, q));
-
-// Record one slow turn of the turntable from the live canvas.
-export function canRecord(canvas) { return typeof MediaRecorder !== 'undefined' && typeof canvas.captureStream === 'function'; }
-export async function record360(stage, { seconds = 5, onProgress } = {}) {
-  const canvas = stage.renderer.domElement;
-  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-  const type = types.find((t) => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) || '';
-  stage.beginRecording(720, 1280);
-  const stream = canvas.captureStream(30);
-  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 5e6 } : {});
-  const chunks = [];
-  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-  const stopped = new Promise((r) => { rec.onstop = r; });
-  const y0 = stage.view.yaw, t0 = performance.now();
-  rec.start(200);
-  await new Promise((done) => {
-    const step = () => {
-      const k = Math.min(1, (performance.now() - t0) / (seconds * 1000)), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-      stage.view.yaw = y0 + Math.PI * 2 * e; stage.view.yawV = 0; onProgress?.(k);
-      if (k >= 1) setTimeout(done, 250); else requestAnimationFrame(step);
-    };
-    step();
-  });
-  rec.stop(); await stopped;
-  stream.getTracks().forEach((t) => t.stop());
-  stage.endRecording(); stage.view.yaw = y0;
-  const mime = (rec.mimeType || type || 'video/webm').split(';')[0];
-  return { blob: new Blob(chunks, { type: mime }), ext: mime.includes('mp4') ? 'mp4' : 'webm' };
-}

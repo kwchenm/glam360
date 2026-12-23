@@ -36,7 +36,7 @@ export const MK_DEFAULT = {
 
 
 // ---- where things sit on the head (head space, metres) ----
-const EX = 0.116, EY = -0.078;          // iris centres
+const EX = 0.09, EY = -0.078;          // iris centres
 const IR = 0.0415;                      // iris height, half
 const MY = -0.186, BY = 0.022, NY = -0.138;
 const MOUTH_K = 0.00042;                // metres per mouth-art pixel

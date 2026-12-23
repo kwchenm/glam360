@@ -219,10 +219,10 @@ function ringLocks(L, o) {
   }
 }
 function frameLocks(L, o) {
-  const { len = 0.4, w = 0.018, opts = {}, stopY, n = 2, ph = 0.62 } = o;
+  const { len = 0.4, w = 0.018, opts = {}, stopY, n = 2, ph = 0.84 } = o;
   for (const sgn of [1, -1]) for (let k = 0; k < n; k++) {
     const phi = sgn * (ph + k * 0.18), th = 0.95 + k * 0.08;
-    const r = scalp(phi, th, 0.06), dir = tangentDown(phi, th).add(V(sgn * 0.15, 0, 0.12)).normalize();
+    const r = scalp(phi, th, 0.06), dir = tangentDown(phi, th).add(V(sgn * 0.15, 0, 0.07)).normalize();
     const pts = grow(r, dir, { len, clear: 0.016 + k * 0.003, stopY, bias: 'auto' });
     L.add(pts, { w, tag: 'frame', ...opts });
   }

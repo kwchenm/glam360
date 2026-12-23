@@ -6,7 +6,7 @@ import { Env, shoeMask, bodyRho } from './garments.js';
 import { mapFor, warpGeometry, warpRigid, isSmall, scaleUV } from './warp.js';
 import { merge } from './geo.js';
 import { RIG } from './chibi.js';
-import { clothMat, applyCloth, solidMat, setSolid, netAlpha, releaseCloth } from './tex.js';
+import { clothMat, applyCloth, solidMat, setSolid, releaseCloth } from './tex.js';
 import { chibiFootGeo, ankleStub, createRig, snapPose } from './body.js';
 
 const SOLID_KEYS = { metal: ['metal', '#e9c77b'], silver: ['metal', '#d9dde3'], pearl: ['pearl', '#fbf3ea'], leaf: ['matte', '#6f9a5a'], black: ['matte', '#1d1b1e'], lens: ['glass', '#ffffff'] };
@@ -27,7 +27,7 @@ function matSet(it) {
     else if (key === 'tint') { m = solidMat('glass', it.c2); m.opacity = 0.72; }
     else if (key === 'rib') m = solidMat('matte', it.ribbon || it.c2);
     else { const [kind, col] = SOLID_KEYS[key] || ['matte', '#888888']; m = solidMat(kind, col); }
-    if (key === 'main' && it.alpha === 'net') { m.alphaMap = netAlpha(); m.alphaTest = 0.5; }
+    if (key === 'lens') m.opacity = 0.14;   // her eyes stay clear behind spectacles
     M[key] = m;
     return m;
   };

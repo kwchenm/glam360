@@ -48,11 +48,12 @@ export function legAB(y) {
 }
 // Union of torso and legs.
 export function hullAB(y) {
-  if (y >= 0.88) return torsoAB(y);
+  if (y >= 0.9) return torsoAB(y);
   const L = legAB(y);
   if (y < 0.8) return L;
-  const T = torsoAB(y);
-  return [smax(T[0], L[0], 0.02), smax(T[1], L[1], 0.02)];
+  // the legs fade out above the hip: a step here would break the lighting on trousers
+  const T = torsoAB(y), w = smooth(0.855, 0.9, y);
+  return [lerp(smax(T[0], L[0], 0.02), T[0], w), lerp(smax(T[1], L[1], 0.02), T[1], w)];
 }
 // "Boxy" envelope used for loose tops: max of the torso over [y, 1.2].
 const ENV = (() => {
@@ -166,7 +167,7 @@ function baseLayer(d, bones) {
     const x = Math.abs(d.pos[i * 3]), y = d.pos[i * 3 + 1], z = d.pos[i * 3 + 2];
     let armW = 0;
     for (let k = 0; k < 4; k++) if (arm[d.si[i * 4 + k]]) armW += d.sw[i * 4 + k] / 255;
-    const scoop = z > 0 ? 0.022 : 0.006, top = 0.638 - scoop * Math.max(0, 1 - (x / 0.065) ** 2);
+    const scoop = z > 0 ? 0.022 : 0.006, top = 0.627 - scoop * Math.max(0, 1 - (x / 0.065) ** 2);
     const legs = y - 0.318;
     out[i] = 1 + Math.min(legs, top - y, (0.4 - armW) * 0.08);
   }

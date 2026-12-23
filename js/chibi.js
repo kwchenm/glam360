@@ -70,13 +70,14 @@ function legHullR(y, phi) {
   const c = Math.abs(Math.cos(phi)), s = Math.abs(Math.sin(phi)), rz = r * 1.04;
   // the outline of the two legs together: flat between them, round outside
   if (c > 1e-6 && (rz / c) * s <= RIG.hipX) return rz / c;
-  const h = RIG.hipX * s;
-  return h + Math.sqrt(Math.max(0, h * h - RIG.hipX * RIG.hipX + r * r));
+  const h = RIG.hipX, A = (s / r) ** 2 + (c / rz) ** 2, B = s * h / (r * r);
+  return (B + Math.sqrt(Math.max(0, B * B - A * ((h / r) ** 2 - 1)))) / A;
 }
 const smax = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.max(a, b) + h * h * k * 0.25; };
 export function bodyR(y, phi) {
   const T = torsoR(y, phi);
-  return y >= RIG.hipY + 0.052 ? T : smax(T, legHullR(y, phi), 0.008);
+  // a wide blend, so trousers round over the hips without a ledge
+  return y >= RIG.hipY + 0.052 ? T : smax(T, legHullR(y, phi), 0.008 + 0.022 * smooth(RIG.hipY + 0.052, RIG.hipY + 0.02, y));
 }
 
 // How much of a garment's distance from the body survives: all of the first 2 cm

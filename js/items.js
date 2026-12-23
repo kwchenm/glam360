@@ -29,8 +29,12 @@ function arms(o, mat = 'main') {
   BUILD.sleeveR = Math.max(BUILD.sleeveR, off + (o.puff || 0) + (o.loose || 0) * 0.007);
   return [pt(s.up, mat, 'sh', true), pt(s.fore, mat, 'el', true)];
 }
+// The chibi thighs are wider than its hips, so a tube that starts above the hip joint
+// is drawn in at the top to sit inside the hip shell instead of poking out of it.
+const tucked = (flare) => (d) => (flare ? flare(d) : 0) - 0.02 * smooth(0.078, 0.04, d);
 function legs(o, mat = 'main', track = true, env = null) {
   const to = o.to ?? 0.76;
+  if (o.from < 0 && track) o = { ...o, from: 0, flare: tucked(o.flare) };
   if (track && to > 0.4) { let m = 0; for (let d = Math.max(0.4, o.from ?? 0); d <= to; d += 0.04) m = Math.max(m, o.flare ? o.flare(d) : 0); BUILD.legR = Math.max(BUILD.legR, (o.off || 0) + m); }
   const l = legTube(o);
   if (env && l.thigh) for (const [s, sx] of [['L', 1], ['R', -1]]) stampGeo(env, l.thigh, [BODY.hipX * sx, BODY.hipY, 0], POSE.stand.j['hip' + s]);
@@ -184,29 +188,29 @@ const BOTTOMS = [
     return [pt(slip.geo, 'acc'), ...L.map((s) => pt(s.geo))];
   }, { accFin: 'satin' }),
   item('jeans', 'bottom', '牛仔褲', ['casual', 'street'], { c1: '#4a6fa5', c2: '#e0b050', pat: 'denim' }, ({ env }) => {
-    const L = legs({ from: -0.06, to: 0.745, off: 0.0075, flare: (d) => 0.004 * smooth(0.55, 0.74, d) }, 'main', true, env);
+    const L = legs({ from: -0.06, to: 0.745, off: 0.0075, flare: (d) => 0.004 * smooth(0.55, 0.74, d) }, 'main', true);
     const s = pantsTop(env, 0.995, 0.0075);
     const wb = shell(env, { top: 0.998, hem: 0.972, off: 0, gap: 0.0015, nv: 4, stamp: false });
     return [pt(s.geo), pt(wb.geo), pt(onBody(env, buttonGeo(0.005), 0.985, 0, 0.003), 'metal'), ...L];
   }),
   item('wide', 'bottom', '寬褲', ['office', 'french', 'casual'], { c1: '#d8c8b0', c2: '#8a6a4a' }, ({ env }) => {
-    const L = legs({ from: -0.06, to: 0.755, off: 0.01, flare: (d) => 0.008 + 0.05 * smooth(0, 0.72, d) }, 'main', true, env);
+    const L = legs({ from: -0.06, to: 0.755, off: 0.01, flare: (d) => 0.008 + 0.05 * smooth(0, 0.72, d) }, 'main', true);
     const s = pantsTop(env, 1.035, 0.009);
     return [pt(s.geo), pt(trim(s.top, 0.004, 0.6)), ...L];
   }, { overShoes: true }),
   item('shorts', 'bottom', '牛仔短褲', ['beach', 'casual', 'y2k'], { c1: '#8fb0d8', c2: '#f4f1ec', pat: 'denim' }, ({ env }) => {
     const fl = (d) => 0.004 + 0.035 * Math.max(0, d);
-    const L = legs({ from: -0.06, to: 0.1, off: 0.009, flare: fl }, 'main', true, env);
+    const L = legs({ from: -0.06, to: 0.1, off: 0.009, flare: fl }, 'main', true);
     const s = pantsTop(env, 0.985, 0.0085);
     return [pt(s.geo), ...L, ...legs({ from: 0.074, to: 0.104, off: 0.0135, flare: fl }, 'main', false)];
   }),
   item('flare', 'bottom', '喇叭褲', ['retro', 'y2k', 'street'], { c1: '#7a4e2e', c2: '#e8c46a', fin: 'velvet' }, ({ env }) => {
-    const L = legs({ from: -0.06, to: 0.76, off: 0.0075, flare: (d) => 0.002 + 0.07 * Math.pow(smooth(0.42, 0.76, d), 1.2) }, 'main', true, env);
+    const L = legs({ from: -0.06, to: 0.76, off: 0.0075, flare: (d) => 0.002 + 0.07 * Math.pow(smooth(0.42, 0.76, d), 1.2) }, 'main', true);
     const s = pantsTop(env, 1.02, 0.0075);
     return [pt(s.geo), pt(trim(s.top, 0.0035, 0.6)), ...L];
   }, { overShoes: true }),
   item('jogger', 'bottom', '縮口運動褲', ['sporty', 'street', 'casual'], { c1: '#b9b2a6', c2: '#ffffff' }, ({ env }) => {
-    const L = legs({ from: -0.06, to: 0.74, off: 0.012, flare: (d) => 0.014 * smooth(0, 0.25, d) - 0.012 * smooth(0.64, 0.72, d) }, 'main', true, env);
+    const L = legs({ from: -0.06, to: 0.74, off: 0.012, flare: (d) => 0.014 * smooth(0, 0.25, d) - 0.012 * smooth(0.64, 0.72, d) }, 'main', true);
     const s = pantsTop(env, 1.0, 0.012);
     const cord = merge([1, -1].map((sg) => chain(drapePath(env, [env.at(0.99, sg * 0.12, 0.006), env.at(0.93, sg * 0.14, 0.008), env.at(0.89, sg * 0.13, 0.008)], 0.007, 12), 0.0018)));
     return [pt(s.geo), pt(trim(s.top, 0.006, 0.6)), ...L, ...legs({ from: 0.705, to: 0.745, off: 0.0065 }, 'main', false), pt(cord, 'acc')];
@@ -229,7 +233,7 @@ const DRESSES = [
     const s = shell(env, { top: NL.square, hem: 0.64, off: 0.007, loose: 0.3, drape: waistDrape(), flare: skirtFlare(DW, 0.24), radial: (p, y) => smooth(DW, DW - 0.1, y) * 0.014 * (0.5 + 0.5 * Math.sin(p * 8)), nv: 52 });
     return [pt(s.geo), pt(trim(s.top, 0.0025, 0.7), 'acc'), pt(onBody(env, bowGeo(1.0), DW, Math.PI, 0.006), 'acc'), ...arms({ len: 'short', puff: 0.016, off: 0.007 })];
   }),
-  item('slip', 'dress', '緞面吊帶裙', ['elegant', 'party', 'luxe'], { c1: '#d8b49a', c2: '#ffffff', fin: 'satin' }, ({ env }) => {
+  item('slip', 'dress', '緞面吊帶裙', ['elegant', 'party', 'luxe'], { c1: '#b9a7e6', c2: '#ffffff', fin: 'satin' }, ({ env }) => {
     const s = shell(env, { top: (p) => lerp(1.19, 1.214, smooth(0, 0.6, A(p))), hem: 0.4, off: 0.006, loose: 0.35, drape: (y) => 0.85 * smooth(1.18, 1.0, y), flare: (y) => 0.07 * Math.max(0, 0.95 - y), radial: folds(9, 0.008, 1.3), nv: 52 });
     const st = strap(env, [[0.07, 1.205, 0.11], [0.08, 1.3, 0.045], [0.082, 1.335, -0.02], [0.07, 1.22, -0.09]], 0.002, 0.002, 0.003, 32);
     return [pt(s.geo), pt(st), pt(mirrorX(st))];
@@ -402,11 +406,12 @@ const SHOES = [
 
 // ============================== HEAD: hats & hair accessories (skull space) ==============================
 const RX = HEAD.rx, RY = HEAD.ry, RZ = HEAD.rz;
-const hs = (phi, th, vol = 0.14) => { const zf = Math.cos(phi) > 0 ? 0.93 : 1.04; return V3(RX * (1 + vol) * Math.sin(th) * Math.sin(phi), RY * (1 + vol) * Math.cos(th), RZ * zf * (1 + vol) * Math.sin(th) * Math.cos(phi)); };
+// a point over the head, far enough out to sit on top of the hair, not inside it
+const hs = (phi, th, vol = 0.14) => { vol += 0.15; const zf = Math.cos(phi) > 0 ? 0.93 : 1.04; return V3(RX * (1 + vol) * Math.sin(th) * Math.sin(phi), RY * (1 + vol) * Math.cos(th), RZ * zf * (1 + vol) * Math.sin(th) * Math.cos(phi)); };
 const rev = (pts, o = {}) => revolve(new Profile(pts), { nu: 44, nv: 26, ...o });
 const hatX = (g, { rx = 0, rz = 0, y = 0, x = 0, z = 0 } = {}) => xform(g, { p: [x, y, z], r: [rx, 0, rz] });
 function band(pts, w, d, ref) { return tube(pts, { nr: 8, w: () => [w, d], ref: ref || ((p, j, out) => out.set(p.x, p.y, p.z).normalize()) }); }
-function overArc(w = 0.009, d = 0.005, tilt = -0.42, a0 = -1.3, a1 = 1.3, r = [0.118, 0.141]) {
+function overArc(w = 0.009, d = 0.005, tilt = -0.42, a0 = -1.3, a1 = 1.3, r = [0.131, 0.158]) {
   const pts = [];
   for (let i = 0; i <= 32; i++) { const a = lerp(a0, a1, i / 32); pts.push(V3(Math.sin(a) * r[0], Math.cos(a) * r[1], 0).applyAxisAngle(V3(1, 0, 0), tilt).add(V3(0, 0, 0.012))); }
   return band(pts, w, d, (p, j, out) => out.set(0, 0, 0).subVectors(p, V3(0, 0, 0.012)).normalize());
@@ -462,9 +467,9 @@ const HAIRACC = [
   item('catears', 'hairacc', '貓耳髮箍', ['cute', 'y2k', 'cool'], { c1: '#1d1a1c', c2: '#f4a6c0' }, () => {
     const ears = [], inner = [];
     for (const sg of [1, -1]) {
-      const p = hs(sg * 0.6, 0.5, 0.15), dir = V3(sg * 0.55, 1, 0.1);
-      ears.push(orientUp(new THREE.ConeGeometry(0.033, 0.062, 16).scale(1, 1, 0.38), p.clone().add(V3(0, 0.02, 0)), dir));
-      inner.push(orientUp(new THREE.ConeGeometry(0.021, 0.042, 16).scale(1, 1, 0.3), p.clone().add(V3(0, 0.016, 0.009)), dir));
+      const p = hs(sg * 1.05, 0.62, 0.12), dir = V3(sg * 0.62, 1, 0.08);
+      ears.push(orientUp(new THREE.ConeGeometry(0.024, 0.052, 20).scale(1, 1, 0.45), p.clone().add(V3(0, 0.014, 0)), dir));
+      inner.push(orientUp(new THREE.ConeGeometry(0.015, 0.035, 20).scale(1, 1, 0.35), p.clone().add(V3(0, 0.01, 0.008)), dir));
     }
     return [pt(merge([overArc(0.0055, 0.0032), ...ears]), 'main', 'skull'), pt(merge(inner), 'acc', 'skull')];
   }),
@@ -531,7 +536,7 @@ const EAR = [
 const NECK = [
   item('pearls', 'neck', '珍珠項鍊', ['elegant', 'french', 'office', 'luxe'], { c1: '#fbf3ea', c2: '#e8c46a' }, ({ env }) => [pt(beads(neckLoop(env, 1.372, 1.255, 0.0075, 140), 0.0052), 'main')], { solid: 'pearl' }),
   item('choker', 'neck', '絲絨頸鍊', ['cool', 'y2k', 'party', 'retro'], { c1: '#1d1a1c', c2: '#e9c77b', fin: 'velvet' }, () => [
-    pt(torus(0.0405, 0.0052, 0, 1.403, -0.002, Math.PI / 2, 0, 0, 48), 'main'), pt(xform(shapeGeo('heart', 0.0068, 0.003), { p: [0, 1.386, 0.047] }), 'metal')]),
+    pt(torus(0.0415, 0.0055, 0, 1.362, -0.001, Math.PI / 2, 0, 0, 48), 'main'), pt(xform(shapeGeo('heart', 0.0085, 0.0034), { p: [0, 1.344, 0.052] }), 'metal')]),
   item('heartneck', 'neck', '愛心項鍊', ['sweet', 'cute', 'casual'], { c1: '#e9c77b', c2: '#ff7aa2' }, ({ env }) => {
     const p = env.at(1.224, 0, 0.008);
     return [pt(chain(neckLoop(env, 1.37, 1.235, 0.005, 140), 0.001), 'main'), pt(xform(shapeGeo('heart', 0.011, 0.0045), { p: [p.x, p.y, p.z] }), 'gem')];

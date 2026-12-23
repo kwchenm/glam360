@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { FACE_AREA } from './chibi.js';
 import { ASSET } from './assets.js';
-import { mix, rgba, shade, rng, lerp, clamp, smooth, hex2rgb } from './util.js';
+import { mix, rgba, shade, rng, lerp, clamp, smooth, hex2rgb, lum } from './util.js';
 import { heartPath, starPath } from './tex.js';
 
 export const OPT = {
@@ -249,17 +249,18 @@ function blush(ctx, mk) {
   }
 }
 
-function mouth(ctx, mk) {
+function mouth(ctx, mk, skin) {
   const e = mk.expr, info = ASSET.mouthInfo, [CW, CH] = info.cell;
   const art = { smile: 'smile', grin: 'grin', wink: 'tongue', pout: 'pout', cat: 'cat', o: 'o', cool: 'smile' }[e] || 'smile';
   const names = Object.keys(info.mouths), i = names.indexOf(art);
   const L = { natural: [1, 1], full: [1.04, 1.55], small: [0.82, 0.85], heart: [0.92, 1.2], wide: [1.2, 1] }[mk.lip] || [1, 1];
   const open = art === 'grin' || art === 'o', y = open ? MY - 0.006 : art === 'tongue' ? MY - 0.008 : MY;
-  const c = mk.lipC, fin = mk.lipFin;
+  const dark = lum(skin || '#f6d7c6') < 0.45, c = mk.lipC, fin = mk.lipFin;
   // lip colour under the mouth line
   if (!open && art !== 'tongue') {
     const yy = y - (art === 'pout' ? 0 : 0.016);
-    soft(ctx, 0, yy, 0.032 * L[0], 0.0125 * L[1], 0, c, fin === 'matte' ? 0.72 : fin === 'gradient' ? 0.85 : 0.55, fin === 'gradient' ? 0.1 : 0.45);
+    // on deep skin the lips need a lighter, stronger colour to read
+    soft(ctx, 0, yy, 0.032 * L[0], 0.0125 * L[1], 0, dark ? mix(c, '#ff9aa8', 0.45) : c, dark ? 0.95 : fin === 'matte' ? 0.72 : fin === 'gradient' ? 0.85 : 0.55, fin === 'gradient' ? 0.1 : 0.45);
     if (mk.lip === 'heart') { soft(ctx, -0.009, y + 0.006, 0.01, 0.007, 0, c, 0.6); soft(ctx, 0.009, y + 0.006, 0.01, 0.007, 0, c, 0.6); }
   }
   const sx = (i % 3) * CW, sy = Math.floor(i / 3) * CH;
@@ -286,7 +287,7 @@ function extras(ctx, mk) {
   if (ex.includes('star')) { ctx.fillStyle = '#ffcf4a'; starPath(ctx, -0.172, -0.118, 0.017); ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.0022; ctx.stroke(); dot(ctx, -0.175, -0.114, 0.0028, 'rgba(255,255,255,0.85)'); }
 }
 
-function paint(ctx, mk, blink) {
+function paint(ctx, mk, blink, skin) {
   const ex = mk.extras || [];
   if (ex.includes('contour')) sides(ctx, () => soft(ctx, 0.198, -0.185, 0.045, 0.085, 0.3, '#a9674f', 0.22, 0.2));
   if (ex.includes('highlight')) {
@@ -304,7 +305,7 @@ function paint(ctx, mk, blink) {
   if (!blink) sides(ctx, (s) => { if (!(mk.expr === 'wink' && s === 1)) lashes(ctx, mk); });
   if (ex.includes('aegyo')) sides(ctx, () => soft(ctx, EX, EY - 0.056, 0.038, 0.009, 0, '#ffffff', 0.55));
   sides(ctx, () => brow(ctx, mk));
-  mouth(ctx, mk);
+  mouth(ctx, mk, skin);
   extras(ctx, mk);
 }
 
@@ -327,8 +328,8 @@ export class FacePainter {
   }
   draw(mk, skin = '#f6d7c6') {
     mk = { ...MK_DEFAULT, ...mk };
-    paint(this.ctxOf(this.open, skin), mk, false);
-    paint(this.ctxOf(this.closed, skin), mk, true);
+    paint(this.ctxOf(this.open, skin), mk, false, skin);
+    paint(this.ctxOf(this.closed, skin), mk, true, skin);
     this.texOpen.needsUpdate = true; this.texClosed.needsUpdate = true;
   }
 }
@@ -339,7 +340,7 @@ let prevPainter = null;
 export function makeupPreview(out, mk, skin, region) {
   prevPainter = prevPainter || new FacePainter(0.5);
   const p = prevPainter;
-  paint(p.ctxOf(p.open, skin), { ...MK_DEFAULT, ...mk }, false);
+  paint(p.ctxOf(p.open, skin), { ...MK_DEFAULT, ...mk }, false, skin);
   const [x0, x1, y0, y1] = REG[region] || REG.face, k = S * p.k;
   const px = (x) => (FACE_AREA.PX / 2) * p.k + x * k, py = (y) => (FACE_AREA.PY / 2) * p.k - (y - FACE_AREA.cy) * k;
   const o = out.getContext('2d'), sw = px(x1) - px(x0), sh = py(y0) - py(y1), side = Math.max(sw, sh);

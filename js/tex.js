@@ -249,19 +249,6 @@ export function normalMap(kind) {
   return t;
 }
 
-// Alpha mask for fishnet legwear.
-let NET = null;
-export function netAlpha() {
-  if (NET) return NET;
-  const s = 128, cv = cnv(s), x = cv.getContext('2d');
-  x.fillStyle = '#000'; x.fillRect(0, 0, s, s); x.strokeStyle = '#fff'; x.lineWidth = 10;
-  x.beginPath();
-  for (const k of [-1, 0, 1]) { x.moveTo(k * s, 0); x.lineTo(k * s + s, s); x.moveTo(k * s + s, 0); x.lineTo(k * s, s); }
-  x.stroke();
-  NET = new THREE.CanvasTexture(cv); NET.wrapS = NET.wrapT = THREE.RepeatWrapping; NET.repeat.set(TILE / 0.022, TILE / 0.022);
-  return NET;
-}
-
 // ---- materials ----
 export function clothMat() {
   const m = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness: 0.85 });

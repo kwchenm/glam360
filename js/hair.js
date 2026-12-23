@@ -185,8 +185,9 @@ export function recolorHair(group, colors) {
 function cap(vol = 0.11) {
   return surf((phi, v) => {
     const th = v * hairlineT(Math.abs(phi)), edge = smooth(0.72, 1, v);
-    const p = scalp(phi, th, vol * (1 - edge) + 0.012);
-    return [p.x, p.y, p.z, 0, v];
+    // the chibi head is fuller than the design ellipsoid low down, so reach out there
+    const p = scalp(phi, th, vol * (1 - edge) + 0.012 + 0.055 * smooth(1.45, 2.05, th));
+    return [p.x, p.y, p.z, (phi / Math.PI) * 9, v];
   }, 48, 22, { flip: true });
 }
 // Locks along a middle part, from the front of the part over the crown, flowing to each side.
@@ -291,7 +292,7 @@ function braid(path, w = 0.016) {
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), T);
     const tilt = new THREE.Quaternion().setFromAxisAngle(out, (i % 2 ? 1 : -1) * 0.55);
     g.applyQuaternion(q.premultiply(tilt));
-    const p = path[i].clone().addScaledVector(side, (i % 2 ? 1 : -1) * w * 0.32 * sc);
+    const p = path[i].clone().addScaledVector(side, (i % 2 ? 1 : -1) * w * 0.24 * sc);
     g.translate(p.x, p.y, p.z);
     geos.push(g);
   }
@@ -307,15 +308,15 @@ export function buildHair(styleId, bangsId, colors) {
   const S = styleId;
   const long = (len, extra = {}) => {
     const stopY = extra.stopY;
-    partLocks(L, { count: 13, len, frontStop: bangsId === 'none' ? 0.92 : 0.4, w: 0.031, bias: backBias, stopY, opts: extra.opts || {} });
+    partLocks(L, { count: 13, len, frontStop: bangsId === 'none' ? 0.92 : 0.4, w: 0.031, bias: backBias, stopY, opts: extra.front || extra.opts || {} });
     ringLocks(L, { count: 28, th: 1.05, len: len * 0.92, w: 0.031, skipFront: 1.05, bias: backBias, stopY, opts: extra.opts || {} });
     ringLocks(L, { count: 20, th: 1.75, len: len * 0.85, w: 0.032, skipFront: 1.9, clear: 0.009, tag: 'under', bias: backBias, stopY, opts: extra.opts || {} });
-    frameLocks(L, { len: len * 0.85, stopY, opts: extra.opts || {} });
+    frameLocks(L, { len: len * 0.85, stopY, opts: extra.front || extra.opts || {} });
   };
   switch (S) {
     case 'long': long(0.62, { opts: { blunt: true } }); break;
     case 'wavy': long(0.6, { opts: { wave: 0.012, waveF: 26, curl: 0.006 } }); break;
-    case 'curly': long(0.4, { opts: { wave: 0.018, waveF: 34, curl: 0.006, w: 0.03 } }); break;
+    case 'curly': long(0.4, { opts: { wave: 0.018, waveF: 34, curl: 0.006, w: 0.03 }, front: { wave: 0.007, waveF: 30, w: 0.026, inward: -0.012 } }); break;
     case 'bob': {
       const o = { blunt: true, inward: 0.02 };
       partLocks(L, { count: 12, len: 0.3, frontStop: bangsId === 'none' ? 0.92 : 0.4, stopY: -0.125, opts: o });
@@ -341,9 +342,9 @@ export function buildHair(styleId, bangsId, colors) {
       break;
     }
     case 'pixie': {
-      partLocks(L, { count: 12, len: 0.12, frontStop: 0.5, stopY: -0.02, opts: { w: 0.024, flick: 0.008 } });
-      ringLocks(L, { count: 24, th: 1.2, len: 0.08, skipFront: 1.05, opts: { w: 0.026 } });
-      ringLocks(L, { count: 16, th: 1.85, len: 0.05, skipFront: 1.9, clear: 0.01, tag: 'under' });
+      // a short cut is one soft rounded shape (the cap) with a few swept locks on top
+      partLocks(L, { count: 11, len: 0.11, frontStop: 0.5, stopY: -0.035, opts: { w: 0.03, flick: 0.006 } });
+      frameLocks(L, { len: 0.1, stopY: -0.05, n: 2, ph: 0.9, opts: { w: 0.016, flick: 0.008 } });
       break;
     }
     case 'pony': case 'twin': case 'bun': case 'buns': case 'braids': case 'sidebraid': {
@@ -358,11 +359,11 @@ export function buildHair(styleId, bangsId, colors) {
       anchors.ties = ties.map((t) => t.clone());
       for (const t of ties) {
         if (S === 'pony') tail(L, t, V(0, 0.35, -1), { count: 16, len: 0.36, w: 0.032, spread: 0.08, opts: { wave: 0.005 }, bias: (p, d) => { if (p.y < -0.05) d.z -= 0.02; } });
-        if (S === 'twin') tail(L, t, V(Math.sign(t.x) * 0.9, 0.25, -0.35), { count: 13, len: 0.31, w: 0.031, spread: 0.06, opts: { wave: 0.006 }, bias: (p, d) => { d.x += Math.sign(t.x) * 0.012; } });
+        if (S === 'twin') tail(L, t, V(Math.sign(t.x) * 0.9, 0.25, -0.35), { count: 17, len: 0.31, w: 0.036, spread: 0.05, opts: { wave: 0.006 }, bias: (p, d) => { d.x += Math.sign(t.x) * 0.012; } });
         if (S === 'bun' || S === 'buns') { const ax = t.clone().sub(HC).normalize(), g = coil(t, ax, S === 'bun' ? 0.042 : 0.03, 2.6, S === 'bun' ? 0.019 : 0.015); g.userData.coil = true; L.coils = (L.coils || []).concat([g]); }
         if (S === 'braids' || S === 'sidebraid') {
           const path = smoothPath(grow(t, V(Math.sign(t.x) * 0.25, -1, 0.75), { len: S === 'braids' ? 0.4 : 0.42, clear: 0.032, stiff: 0.9, bias: (p, d) => { if (p.y < -0.18) d.z += 0.04; } }), 26);
-          L.braids = (L.braids || []).concat([braid(path, 0.031)]);
+          L.braids = (L.braids || []).concat([braid(path, 0.039)]);
         }
       }
       break;
@@ -384,7 +385,8 @@ export function buildHair(styleId, bangsId, colors) {
   group.add(locks);
   const capMat = new THREE.MeshPhysicalMaterial({ color: mix(colors.base, '#000000', 0.02), roughness: 0.58, sheen: 0.25, sheenRoughness: 0.45 });
   capMat.sheenColor.set('#ffffff');
-  const capMesh = new THREE.Mesh(cap(S === 'pixie' ? 0.08 : 0.125), capMat); capMesh.userData.cap = true;
+  capMat.normalMap = normalMap('hair'); capMat.normalScale.set(0.3, 0.3);
+  const capMesh = new THREE.Mesh(cap(S === 'pixie' ? 0.17 : 0.125), capMat); capMesh.userData.cap = true;
   group.add(capMesh);
   for (const g of [...(L.coils || []), ...(L.braids || [])]) {
     const meta = [{ count: g.attributes.position.count, s: new Float32Array(g.attributes.position.count).fill(0.6), ring: ringOf(g), tag: 'main', layer: 0 }];

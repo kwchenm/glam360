@@ -14,7 +14,7 @@
 
 ## 技術
 
-純靜態網站，沒有建置步驟：`index.html` 加上 `js/` 底下的 ES modules。3D 使用 [Three.js](https://threejs.org/) r170（由 jsDelivr 載入）。角色、衣服與臉部全部由程式生成，沒有圖片或模型檔。
+純靜態網站，沒有建置步驟：`index.html` 加上 `js/` 底下的 ES modules。3D 使用 [Three.js](https://threejs.org/) r170（由 jsDelivr 載入）。人偶的設計圖來自 Gemini，再用免費的 Blender 做成 3D 模型（`assets/chibi.bin`）。眼睛、嘴型、18 款布料花紋與 8 張背景都是 Gemini 生成的圖，眼睛、嘴型與布料再由程式上色。眉毛、腮紅、眼影、眼線、貼紙、圖示、素色與牛仔布則由程式畫出。衣服、髮型與配件也都由程式生成。
 
 ## 本機執行
 

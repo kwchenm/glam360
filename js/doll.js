@@ -11,6 +11,8 @@ export const DOLL = { w: 960, h: 1280, cx: 479, top: 83, floor: 1234 };
 export const FACE = { x: 478.5, y: 274, k: 850 };
 
 const CLOTHES = ['legwear', 'shoes', 'bottom', 'top', 'dress', 'outer', 'neck'];
+// the pinafore's bib and straps go over the top, not under it
+const OVER_TOP = ['legwear', 'shoes', 'top', 'bottom', 'dress', 'outer', 'neck'];
 const ABOVE_HAIR = ['ear', 'glasses', 'hairacc', 'hat', 'bag'];
 
 const hairPath = (style, side) => `2d/hair/${style}_${side}.webp`;
@@ -99,7 +101,7 @@ export function paintDoll(x, look, { blink = false } = {}) {
   x.translate(FACE.x, FACE.y); x.scale(FACE.k, -FACE.k);
   paintFace(x, look.mk, blink, look.skin);
   x.restore();
-  CLOTHES.forEach(piece);
+  (look.items.bottom?.id === 'suspender' ? OVER_TOP : CLOTHES).forEach(piece);
   hair('front');
   ABOVE_HAIR.forEach(piece);
 }

@@ -6,7 +6,9 @@ import { OPT, PALETTE, MK_DEFAULT } from './face.js';
 import { PATTERNS, FINISHES } from './tex.js';
 import { POSES } from './poses.js';
 import { BGS } from './stage.js';
-import { hex2hsl, hex2rgb, rgb2hex, hueDist, rng, hashStr } from './util.js';
+import { hex2hsl, hex2rgb, rgb2hex, hueDist, rng } from './util.js';
+import { t as tr, nm } from './i18n.js';
+import { eggsOf } from './eggs.js';
 
 // Garment colours offered in the picker (a custom colour is always possible too).
 export const SWATCHES = [
@@ -16,30 +18,40 @@ export const SWATCHES = [
   '#dbe9f6', '#9ad0e0', '#8fb0d8', '#4a6fa5', '#2a3a66', '#e6dcf2', '#c4b0d6', '#b08ad0', '#6a5aa8', '#e9c77b', '#d9dde3',
 ];
 
+// Names and descriptions are in js/lang. The order matters: challenge links store the position.
 export const THEMES = [
-  { id: 'xmas', name: '聖誕派對', desc: '紅、白、金加一點毛絨，打扮成最閃亮的聖誕女孩', tags: ['xmas', 'party', 'cute', 'winter'], bg: 'xmas', colors: ['#b3202e', '#ffffff', '#e9c77b', '#1f5a3a'] },
-  { id: 'french', name: '法式慵懶', desc: '條紋、貝雷帽與紅唇，隨性卻有味道', tags: ['french', 'elegant', 'retro'], bg: 'cream', colors: ['#2a3a66', '#ffffff', '#c8304a', '#efe2d0'] },
-  { id: 'school', name: '學院日常', desc: '百褶裙、蝴蝶結和小皮鞋，青春感滿分', tags: ['school', 'cute', 'sweet'], bg: 'sky', colors: ['#2a3a66', '#ffffff', '#c8304a', '#c9a27a'] },
-  { id: 'office', name: '質感通勤', desc: '俐落剪裁加上溫柔色，上班也要好看', tags: ['office', 'elegant', 'french'], bg: 'cream', colors: ['#efe2d0', '#2b2b33', '#c9a27a', '#ffffff'] },
-  { id: 'y2k', name: '甜酷 Y2K', desc: '短版上衣、厚底鞋、愛心墨鏡，甜與酷一次擁有', tags: ['y2k', 'cool', 'street', 'cute'], bg: 'night', colors: ['#ff7aa2', '#9ad0e0', '#1d1d22', '#f4c4d4'] },
-  { id: 'ballet', name: '芭蕾少女', desc: '紗裙、暖腿套與平底鞋，輕盈又溫柔', tags: ['ballet', 'sweet', 'elegant'], bg: 'blush', colors: ['#f6c9d6', '#fff4ec', '#f4a6c0', '#ffffff'] },
-  { id: 'gala', name: '紅毯之夜', desc: '禮服、公主鞋和閃亮飾品，今晚妳是主角', tags: ['party', 'luxe', 'elegant'], bg: 'night', colors: ['#c8304a', '#1d1a1c', '#e9c77b', '#2a2f5a'] },
-  { id: 'beach', name: '海島度假', desc: '草帽、荷葉領上衣和涼鞋，帶著陽光出發', tags: ['beach', 'casual', 'forest'], bg: 'beach', colors: ['#9ad0e0', '#ffffff', '#f4ead8', '#ffb56b'] },
-  { id: 'street', name: '街頭運動', desc: '帽T、運動褲與球鞋，舒服才是王道', tags: ['street', 'sporty', 'casual'], bg: 'sky', colors: ['#d9d2e9', '#1d1a1c', '#ffffff', '#b9b2a6'] },
-  { id: 'winter', name: '冬日暖暖', desc: '羽絨、圍巾和毛帽，冷天也要可愛', tags: ['winter', 'casual', 'cute'], bg: 'xmas', colors: ['#f4f0ea', '#c8304a', '#c9a27a', '#4a6fa5'] },
-  { id: 'forest', name: '森林系女孩', desc: '碎花、蛋糕裙與花環，像走進童話森林', tags: ['forest', 'sweet', 'retro'], bg: 'sakura', colors: ['#f4ead8', '#c98a6b', '#6f9a5a', '#fffaf4'] },
-  { id: 'oriental', name: '東方韻味', desc: '旗袍、漢服與珍珠，優雅的東方美', tags: ['chinese', 'elegant', 'luxe'], bg: 'sakura', colors: ['#b8243a', '#e9c77b', '#f4c4d4', '#1d1614'] },
-  { id: 'cool', name: '酷女孩', desc: '皮衣、靴子和金屬配件，帥氣登場', tags: ['cool', 'street', 'y2k'], bg: 'night', colors: ['#1d1a1c', '#ffffff', '#c0c4cc', '#7a1f2e'] },
-  { id: 'date', name: '約會甜心', desc: '泡泡袖、愛心項鍊與粉嫩色，甜度剛剛好', tags: ['sweet', 'cute', 'french'], bg: 'sakura', colors: ['#f4c4d4', '#fff8ee', '#e0456a', '#c9a27a'] },
+  { id: 'xmas', tags: ['xmas', 'party', 'cute', 'winter'], bg: 'xmas', colors: ['#b3202e', '#ffffff', '#e9c77b', '#1f5a3a'] },
+  { id: 'french', tags: ['french', 'elegant', 'retro'], bg: 'cream', colors: ['#2a3a66', '#ffffff', '#c8304a', '#efe2d0'] },
+  { id: 'school', tags: ['school', 'cute', 'sweet'], bg: 'sky', colors: ['#2a3a66', '#ffffff', '#c8304a', '#c9a27a'] },
+  { id: 'office', tags: ['office', 'elegant', 'french'], bg: 'cream', colors: ['#efe2d0', '#2b2b33', '#c9a27a', '#ffffff'] },
+  { id: 'y2k', tags: ['y2k', 'cool', 'street', 'cute'], bg: 'night', colors: ['#ff7aa2', '#9ad0e0', '#1d1d22', '#f4c4d4'] },
+  { id: 'ballet', tags: ['ballet', 'sweet', 'elegant'], bg: 'blush', colors: ['#f6c9d6', '#fff4ec', '#f4a6c0', '#ffffff'] },
+  { id: 'gala', tags: ['party', 'luxe', 'elegant'], bg: 'night', colors: ['#c8304a', '#1d1a1c', '#e9c77b', '#2a2f5a'] },
+  { id: 'beach', tags: ['beach', 'casual', 'forest'], bg: 'beach', colors: ['#9ad0e0', '#ffffff', '#f4ead8', '#ffb56b'] },
+  { id: 'street', tags: ['street', 'sporty', 'casual'], bg: 'sky', colors: ['#d9d2e9', '#1d1a1c', '#ffffff', '#b9b2a6'] },
+  { id: 'winter', tags: ['winter', 'casual', 'cute'], bg: 'xmas', colors: ['#f4f0ea', '#c8304a', '#c9a27a', '#4a6fa5'] },
+  { id: 'forest', tags: ['forest', 'sweet', 'retro'], bg: 'sakura', colors: ['#f4ead8', '#c98a6b', '#6f9a5a', '#fffaf4'] },
+  { id: 'oriental', tags: ['chinese', 'elegant', 'luxe'], bg: 'sakura', colors: ['#b8243a', '#e9c77b', '#f4c4d4', '#1d1614'] },
+  { id: 'cool', tags: ['cool', 'street', 'y2k'], bg: 'night', colors: ['#1d1a1c', '#ffffff', '#c0c4cc', '#7a1f2e'] },
+  { id: 'date', tags: ['sweet', 'cute', 'french'], bg: 'sakura', colors: ['#f4c4d4', '#fff8ee', '#e0456a', '#c9a27a'] },
 ];
 export const THEME = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 export function dayKey(d = new Date()) { return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+// A new theme every day: each round shuffles the themes and shows every one once.
 export function dailyTheme(d = new Date()) {
+  const pool = THEMES.filter((t) => t.id !== 'xmas'), len = pool.length;
+  const n = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5), round = Math.floor(n / len);
+  const shuffled = (k) => { const R = rng(k * 7919 + 360), a = [...pool]; for (let i = len - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const now = shuffled(round);
+  // the first day of a round never repeats the last day of the one before
+  const before = shuffled(round - 1)[len - 1];
+  if (now[0] === before) [now[0], now[1]] = [now[1], now[0]];
+  return now[n % len];
+}
+// A limited-time event beside the daily theme.
+export function seasonEvent(d = new Date()) {
   const m = d.getMonth() + 1, day = d.getDate();
-  if (m === 12 && day >= 18 && day <= 31) return THEME.xmas;
-  const n = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 864e5);
-  const pool = THEMES.filter((t) => t.id !== 'xmas');
-  return pool[(hashStr('glam' + n) % pool.length)];
+  return m === 12 && day >= 18 ? { id: 'xmas', theme: THEME.xmas, left: 31 - day } : null;
 }
 
 const H = (style, bangs, base = '#4a3226', tip = null, streak = 'none') => ({ style, bangs, base, tip: tip || base, streak });
@@ -167,7 +179,18 @@ const CI = new Map(CT.map((c, i) => [c, i]));
 const MKO = ['eye', 'brow', 'shadow', 'liner', 'lash', 'iris', 'blush', 'lip', 'lipFin', 'expr'];
 const MKC = ['browC', 'shC1', 'shC2', 'linerC', 'irisC', 'irisC2', 'blushC', 'lipC'];
 const idx = (arr, id) => Math.max(0, arr.findIndex((x) => (Array.isArray(x) ? x[0] : x.id) === id));
-export function encodeLook(s) {
+const toCode = (b) => {
+  let n = 1n; for (const v of b) n = (n << 8n) | BigInt(v);
+  let out = ''; while (n > 0n) { out = B62[Number(n % 62n)] + out; n /= 62n; }
+  return out;
+};
+function fromCode(code) {
+  let n = 0n;
+  for (const ch of String(code).trim()) { const i = B62.indexOf(ch); if (i < 0) return null; n = n * 62n + BigInt(i); }
+  const b = []; while (n > 1n) { b.unshift(Number(n & 255n)); n >>= 8n; }
+  return n === 1n ? b : null;
+}
+function lookBytes(s) {
   const b = [], u8 = (v) => b.push(v & 255);
   const col = (h) => { h = (h || '#ffffff').toLowerCase(); const i = CI.get(h); if (i !== undefined) u8(i); else { u8(255); hex2rgb(h).forEach(u8); } };
   u8(1);
@@ -181,32 +204,45 @@ export function encodeLook(s) {
   const its = Object.values(s.items).filter((x) => x && ITEM[x.id]);
   u8(its.length);
   for (const spec of its) { const r = resolved(spec); u8(ITEMS.indexOf(ITEM[r.id])); col(r.c1); col(r.c2); u8((idx(PATTERNS, r.pat) << 3) | idx(FINISHES, r.fin)); }
-  let n = 1n; for (const v of b) n = (n << 8n) | BigInt(v);
-  let out = ''; while (n > 0n) { out = B62[Number(n % 62n)] + out; n /= 62n; }
-  return out;
+  return b;
 }
-export function decodeLook(code) {
+function lookFrom(b) {
+  let p = 0; const u8 = () => { if (p >= b.length) throw new Error('short'); return b[p++]; };
+  const col = () => { const v = u8(); return v < 255 ? CT[v] || '#ffffff' : rgb2hex(u8(), u8(), u8()); };
+  if (u8() !== 1) return null;
+  const s = { skin: col(), hair: {}, mk: {}, items: {} };
+  s.hair.style = HAIR_STYLES[u8()]?.id; const bs = u8(); s.hair.bangs = BANGS[bs >> 4]?.id; s.hair.streak = STREAKS[bs & 15]?.id; s.hair.base = col(); s.hair.tip = col();
+  for (const k of MKO) s.mk[k] = OPT[k][u8()]?.[0];
+  for (const k of MKC) s.mk[k] = col();
+  s.mk.blushA = u8() / 100;
+  const ex = (u8() << 8) | u8(); s.mk.extras = OPT.extras.filter((_, i) => ex & (1 << i)).map(([id]) => id);
+  s.pose = POSES[u8()]?.id; s.bg = BGS[u8()]?.id;
+  const k = u8();
+  for (let i = 0; i < k; i++) {
+    const it = ITEMS[u8()], c1 = col(), c2 = col(), pf = u8();
+    if (it) s.items[it.slot] = { id: it.id, c1, c2, pat: PATTERNS[pf >> 3]?.id, fin: FINISHES[pf & 7]?.id };
+  }
+  return normalize(s);
+}
+export const encodeLook = (s) => toCode(lookBytes(s));
+export function decodeLook(code) { try { const b = fromCode(code); return b && lookFrom(b); } catch { return null; } }
+
+// ---------- challenge code (#c=): 2, theme, score, nickname, then the look ----------
+export const NICK_MAX = 12;
+export const cleanNick = (s) => [...String(s ?? '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}<>]/gu, '').trim()].slice(0, NICK_MAX).join('');
+export function encodeChallenge({ look, theme, score, nick = '' }) {
+  const name = [...new TextEncoder().encode(cleanNick(nick))];
+  return toCode([2, idx(THEMES, theme.id), Math.max(0, Math.min(100, score)), name.length, ...name, ...lookBytes(look)]);
+}
+// The score is worked out again from the look, so an edited link cannot claim a higher one.
+export function decodeChallenge(code) {
   try {
-    let n = 0n;
-    for (const ch of String(code).trim()) { const i = B62.indexOf(ch); if (i < 0) return null; n = n * 62n + BigInt(i); }
-    const b = []; while (n > 1n) { b.unshift(Number(n & 255n)); n >>= 8n; }
-    if (n !== 1n) return null;
-    let p = 0; const u8 = () => { if (p >= b.length) throw new Error('short'); return b[p++]; };
-    const col = () => { const v = u8(); return v < 255 ? CT[v] || '#ffffff' : rgb2hex(u8(), u8(), u8()); };
-    if (u8() !== 1) return null;
-    const s = { skin: col(), hair: {}, mk: {}, items: {} };
-    s.hair.style = HAIR_STYLES[u8()]?.id; const bs = u8(); s.hair.bangs = BANGS[bs >> 4]?.id; s.hair.streak = STREAKS[bs & 15]?.id; s.hair.base = col(); s.hair.tip = col();
-    for (const k of MKO) s.mk[k] = OPT[k][u8()]?.[0];
-    for (const k of MKC) s.mk[k] = col();
-    s.mk.blushA = u8() / 100;
-    const ex = (u8() << 8) | u8(); s.mk.extras = OPT.extras.filter((_, i) => ex & (1 << i)).map(([id]) => id);
-    s.pose = POSES[u8()]?.id; s.bg = BGS[u8()]?.id;
-    const k = u8();
-    for (let i = 0; i < k; i++) {
-      const it = ITEMS[u8()], c1 = col(), c2 = col(), pf = u8();
-      if (it) s.items[it.slot] = { id: it.id, c1, c2, pat: PATTERNS[pf >> 3]?.id, fin: FINISHES[pf & 7]?.id };
-    }
-    return normalize(s);
+    const b = fromCode(code);
+    if (!b || b[0] !== 2 || b[3] > NICK_MAX * 4) return null;
+    const theme = THEMES[b[1]], look = theme && lookFrom(b.slice(4 + b[3]));
+    if (!look) return null;
+    const nick = cleanNick(new TextDecoder().decode(new Uint8Array(b.slice(4, 4 + b[3]))));
+    return { look, theme, nick, score: scoreLook(look, theme).total };
   } catch { return null; }
 }
 
@@ -221,69 +257,108 @@ export function styleTags(s) {
   return Object.entries(w).sort((a, b) => b[1] - a[1]).map(([t]) => t);
 }
 export function styleName(s) {
-  const t = styleTags(s);
-  if (!t.length) return '素顏模特兒';
-  return t.length > 1 ? `${TAGS[t[0]]}${TAGS[t[1]]}風` : `${TAGS[t[0]]}風`;
+  const t = styleTags(s).slice(0, 2).map((x) => nm('tag', x, TAGS[x]));
+  return t.length > 1 ? tr('style.two', { a: t[0], b: t[1] }) : t.length ? tr('style.one', { a: t[0] }) : tr('style.none');
 }
+
+// Pieces that clash with a season or an occasion. Each clash is counted once.
+const COLD = ['furcoat', 'puffer', 'scarf', 'beanie', 'turtle', 'knitdress'], HOT = ['slide', 'straw', 'shorts', 'offsh', 'tube', 'sundress'];
+const FORMAL = ['gown', 'mgown', 'qipao', 'mermaid'], RELAXED = ['cap', 'bucket', 'beanie', 'sneaker', 'slide', 'combat', 'backpack', 'hoodie', 'puffer', 'loose'];
+const GYM = ['jogger', 'sportbra'], DRESSY = ['tiara', 'pump', 'chainbag', 'pearls', 'drops', 'fedora'];
+const XMAS = ['santa', 'antlers', 'xmasdress', 'bells'];
+const COATS = ['trench', 'furcoat', 'puffer', 'tweed', 'blazer'];
+const OUT_OF_PLACE = {
+  winter: [...HOT, 'sandal'], xmas: [...HOT, 'sandal'], beach: [...COLD, 'kneeboot', 'combat', 'ankleboot', 'trench', 'tights', 'warmer'],
+  gala: ['jogger', 'sportbra', 'hoodie', 'tee', 'slide', 'sneaker', 'jeans', 'shorts', 'cap', 'bucket', 'beanie', 'backpack'],
+  office: ['sportbra', 'jogger', 'slide', 'shorts', 'catears', 'tiara', 'heartsg', 'crop', 'tube', 'loose'],
+  ballet: ['combat', 'biker', 'jogger', 'puffer', 'cap'], school: ['gown', 'mgown', 'mermaid', 'sandal', 'fishnet', 'furcoat'],
+  oriental: ['cap', 'sneaker', 'hoodie', 'jogger', 'bucket', 'heartsg'], street: ['gown', 'mgown', 'princess', 'tiara', 'pump'],
+  cool: ['princess', 'tulle', 'frill', 'flowers'], forest: ['biker', 'heartsg', 'mgown', 'platform'],
+};
+export function clashes(s, theme) {
+  const ids = Object.values(s.items).map((x) => x.id), has = (list) => ids.filter((i) => list.includes(i));
+  const out = [], add = (k, pts, a, b = []) => { if (a.length) out.push({ k, pts, ids: [a[0], b[0]].filter(Boolean) }); };
+  const formal = has(FORMAL), cold = [...new Set([...has(COLD), ...has(COATS)])];
+  // evening sandals under a long gown are fine, bare feet under a winter coat are not
+  const hot = [...has(HOT), ...(formal.length ? [] : has(['sandal']))];
+  if (cold.length && hot.length) add('season', 14, cold, hot);
+  if (formal.length) add('formal', 12, has(RELAXED), formal);
+  if (has(GYM).length) add('gym', 7, has(DRESSY), has(GYM));
+  if (theme.id !== 'xmas') add('xmas', 6, has(XMAS));
+  const wrong = has(OUT_OF_PLACE[theme.id] || []).filter((i) => !(i === 'sandal' && formal.length));
+  if (wrong.length) add('place', Math.min(12, 6 + 3 * (wrong.length - 1)), wrong);
+  return out;
+}
+
+export const GRADES = [['S+', 96], ['S', 90], ['A', 80], ['B', 70], ['C', 58], ['D', 0]];
+export const gradeOf = (total) => GRADES.find(([, min]) => total >= min)[0];
+const STARS = { 'S+': 5, S: 5, A: 4, B: 3, C: 2, D: 1 };
+const presetKey = (items) => Object.values(items).map((x) => x.id).sort().join();
+const READY_MADE = new Set(PRESETS.map((p) => presetKey(p.items)));
+
+// Everything here follows from what a share code holds, so a friend sees the same score.
 export function scoreLook(s, theme) {
   const worn = Object.entries(s.items).map(([slot, spec]) => ({ slot, spec: resolved(spec), it: ITEM[spec.id] })).filter((x) => x.it);
+  const has = (k) => !!s.items[k], accN = ACC.filter(has).length;
   // 1. theme fit
   let tm = 0, tw = 0;
   for (const { slot, it } of worn) {
     const w = AREA[slot] || 0.3, hit = it.tags.filter((t) => theme.tags.includes(t)).length;
-    tw += w; tm += w * (hit >= 2 ? 1 : hit === 1 ? 0.78 : 0.2);
+    tw += w; tm += w * (hit >= 2 ? 1 : hit === 1 ? 0.7 : 0);
   }
-  const hs = HAIR_STYLES.find((x) => x.id === s.hair.style), hh = hs ? hs.tags.filter((t) => theme.tags.includes(t)).length : 0;
-  tw += 0.5; tm += 0.5 * (hh ? 1 : 0.45);
+  const hs = HAIR_STYLES.find((x) => x.id === s.hair.style), hh = hs ? hs.tags.some((t) => theme.tags.includes(t)) : false;
+  tw += 0.4; tm += 0.4 * (hh ? 1 : 0.2);
   const fit = tw ? tm / tw : 0;
-  // 2. colour harmony
+  // 2. colours: few hues that go together, and the theme's own colours
   const cols = [];
   for (const { slot, spec } of worn) { const a = AREA[slot] || 0.3; cols.push([spec.c1, a]); if (spec.pat !== 'solid') cols.push([spec.c2, a * 0.4]); }
-  const chrom = cols.map(([c, a]) => ({ ...chroma(c), a, hex: c })).filter((x) => x.c > 0.14);
+  const chrom = cols.map(([c, a]) => ({ ...chroma(c), a })).filter((x) => x.c > 0.14);
   const groups = [];
   for (const x of chrom.sort((a, b) => b.a - a.a)) { const g = groups.find((g) => hueDist(g.h, x.h) < 38); if (g) g.a += x.a; else groups.push({ h: x.h, a: x.a }); }
   const big = groups.filter((g) => g.a > 0.3);
   let harm;
-  if (big.length === 0) harm = 0.86;
-  else if (big.length === 1) harm = 1;
-  else if (big.length === 2) { const d = hueDist(big[0].h, big[1].h); harm = d > 150 || d < 70 ? 0.95 : 0.8; }
-  else if (big.length === 3) harm = 0.66;
-  else harm = 0.42;
+  if (big.length === 0) harm = 0.6;
+  else if (big.length === 1) harm = 0.8;
+  else if (big.length === 2) { const d = hueDist(big[0].h, big[1].h); harm = d > 150 || d < 70 ? 0.74 : 0.55; }
+  else harm = big.length === 3 ? 0.38 : 0.18;
   let tc = 0;
-  for (const t of theme.colors) { const [r, g, b] = hex2rgb(t); if (cols.some(([c]) => { const [R, G, B] = hex2rgb(c); return Math.hypot(r - R, g - G, b - B) < 70; })) tc++; }
-  const color = Math.min(1, harm + 0.04 * tc);
-  // 3. completeness
-  const has = (k) => !!s.items[k];
-  const accN = ACC.filter(has).length;
-  const complete = Math.min(1, (has('dress') || (has('top') && has('bottom')) ? 0.5 : has('top') || has('bottom') ? 0.2 : 0) + (has('shoes') ? 0.2 : 0) + (accN >= 2 ? 0.3 : accN === 1 ? 0.16 : 0));
+  for (const t of theme.colors) { const [r, g, b] = hex2rgb(t); if (cols.some(([c]) => { const [R, G, B] = hex2rgb(c); return Math.hypot(r - R, g - G, b - B) < 60; })) tc++; }
+  const color = Math.min(1, harm + 0.1 * tc);
+  // 3. completeness: two or three accessories finish a look, more is too much
+  const accV = [0, 0.14, 0.26, 0.3, 0.2, 0.1, 0][accN];
+  const complete = Math.min(1, (has('dress') || (has('top') && has('bottom')) ? 0.42 : 0.1) + (has('shoes') ? 0.18 : 0) + accV + (has('outer') || has('legwear') ? 0.1 : 0));
   // 4. makeup
-  const m = s.mk;
-  let mk = 0.15;
-  if (m.shadow !== 'none') mk += 0.18; if (m.liner !== 'none') mk += 0.12; if (m.lash !== 'none') mk += 0.1; if (m.blush !== 'none') mk += 0.16;
-  const ex = m.extras.length; mk += ex >= 1 && ex <= 4 ? 0.14 : ex > 4 ? 0.06 : 0;
-  if (hueDist(chroma(m.lipC).h, chroma(m.blushC).h) < 40) mk += 0.15;
+  const m = s.mk, ex = m.extras.length;
+  let mk = 0;
+  if (m.shadow !== 'none') mk += 0.2; if (m.liner !== 'none') mk += 0.14; if (m.lash !== 'none') mk += 0.1; if (m.blush !== 'none') mk += 0.16;
+  mk += ex >= 1 && ex <= 3 ? 0.16 : ex ? 0.06 : 0;
+  if (hueDist(chroma(m.lipC).h, chroma(m.blushC).h) < 30) mk += 0.24;
   const makeup = Math.min(1, mk);
-  // 5. creativity
+  // 5. creativity: a look someone else put together does not count as your own
   let custom = 0, pats = 0;
-  for (const { spec, it } of worn) { if (spec.c1 !== it.c1 || spec.c2 !== it.c2 || spec.fin !== it.fin) custom++; if (spec.pat !== 'solid') pats++; }
-  const creative = Math.min(1, 0.25 + 0.12 * custom + 0.1 * Math.min(pats, 2) + (s.hair.streak !== 'none' ? 0.12 : 0) + (m.iris !== 'natural' ? 0.08 : 0) + 0.05 * accN);
+  for (const { spec, it } of worn) { if (spec.c1 !== it.c1 || spec.c2 !== it.c2 || spec.fin !== it.fin) custom++; if (spec.pat !== it.pat && spec.pat !== 'solid') pats++; }
+  let creative = Math.min(1, 0.1 + 0.16 * Math.min(custom, 4) + 0.12 * Math.min(pats, 1) + (s.hair.streak !== 'none' ? 0.14 : 0) + (m.iris !== 'natural' ? 0.1 : 0));
+  const readyMade = READY_MADE.has(presetKey(s.items));
+  if (readyMade) creative = Math.min(creative, 0.2);
   const parts = { fit, color, complete, makeup, creative };
-  const total = Math.round(35 * fit + 25 * color + 15 * complete + 15 * makeup + 10 * creative);
-  const stars = total >= 92 ? 5 : total >= 82 ? 4 : total >= 70 ? 3 : total >= 55 ? 2 : 1;
+  const clash = clashes(s, theme), minus = Math.min(30, clash.reduce((a, c) => a + c.pts, 0));
+  const total = Math.max(0, Math.round(35 * fit + 25 * color + 15 * complete + 15 * makeup + 10 * creative) - minus);
+  const grade = gradeOf(total);
   const tips = [];
-  if (fit < 0.7) tips.push(`想更貼近「${theme.name}」？試試標有 ${theme.tags.slice(0, 2).map((t) => TAGS[t]).join('、')} 的單品`);
-  if (color < 0.75) tips.push('顏色有點多，留一兩個主色、其他用黑白米色搭配會更和諧');
-  if (complete < 0.8) tips.push(accN < 2 ? '加一兩件配件（耳環、帽子、髮飾）會讓造型更完整' : '別忘了穿上鞋子');
-  if (makeup < 0.7) tips.push('妝容再加點眼影或腮紅，氣色會更好');
-  if (creative < 0.6) tips.push('試著換個顏色或圖案，做出自己的風格');
+  if (fit < 0.75) tips.push(tr('tip.fit', { theme: nm('theme', theme.id), tags: theme.tags.slice(0, 2).map((t) => nm('tag', t, TAGS[t])).join(tr('list.sep')) }));
+  if (color < 0.8) tips.push(tr(big.length > 2 ? 'tip.color' : 'tip.themeColor'));
+  if (!has('shoes')) tips.push(tr('tip.shoes'));
+  else if (accN < 2) tips.push(tr('tip.acc'));
+  else if (accN > 3) tips.push(tr('tip.accMany'));
+  if (makeup < 0.75) tips.push(tr('tip.makeup'));
+  if (readyMade) tips.push(tr('tip.readyMade')); else if (creative < 0.6) tips.push(tr('tip.creative'));
   const praise = [];
-  if (fit >= 0.85) praise.push('主題掌握得超到位');
-  if (color >= 0.92) praise.push('配色非常和諧');
-  if (makeup >= 0.85) praise.push('妝容精緻有亮點');
-  if (creative >= 0.8) praise.push('很有個人創意');
-  if (complete >= 1) praise.push('造型完整度滿分');
-  const title = total >= 92 ? '時尚教主' : total >= 82 ? '穿搭達人' : total >= 70 ? '潮流新星' : total >= 55 ? '時尚練習生' : '造型新手';
-  return { total, parts, stars, tips, praise, title };
+  if (fit >= 0.85) praise.push(tr('praise.fit'));
+  if (color >= 0.95) praise.push(tr('praise.color'));
+  if (makeup >= 0.9) praise.push(tr('praise.makeup'));
+  if (creative >= 0.8) praise.push(tr('praise.creative'));
+  if (complete >= 0.95) praise.push(tr('praise.complete'));
+  return { total, grade, parts, minus, clash, stars: STARS[grade], tips: tips.slice(0, 3), praise: praise.slice(0, 3), title: tr('grade.' + grade), eggs: eggsOf(s) };
 }
 
 // ---------- random stylist ----------

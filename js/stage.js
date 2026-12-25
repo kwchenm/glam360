@@ -18,7 +18,7 @@ export const BG = Object.fromEntries(BGS.map((b) => [b.id, b]));
 // Where the floor of each backdrop (assets/bg) begins, from the bottom of the picture.
 const FLOOR = { blush: 0.37, cream: 0.35, sky: 0.4, sakura: 0.42, night: 0.27, xmas: 0.3, beach: 0.36, candy: 0.36 };
 const PICTURES = new Map();
-function picture(id) {
+export function picture(id) {
   if (!PICTURES.has(id)) PICTURES.set(id, image(`bg/${id}.webp`).catch(() => null));
   return PICTURES.get(id);
 }
@@ -29,13 +29,13 @@ export const FOCUS = {
   torso: { y: 555, h: 760, w: 540 }, feet: { y: 1085, h: 420, w: 420 }, mid: { y: 850, h: 800, w: 540 },
 };
 
-function fit(rect, focus, zoom = 1) {
+export function fit(rect, focus, zoom = 1) {
   const f = FOCUS[focus] || FOCUS.full;
   return { s: Math.min(rect.h / f.h, rect.w / f.w) / zoom, x: DOLL.cx, y: f.y };
 }
 
 // Fill the view with the backdrop without distorting it, its floor close to the doll's feet.
-function drawBg(ctx, W, H, rect, id, pic) {
+export function drawBg(ctx, W, H, rect, id, pic) {
   const b = BG[id] || BGS[0];
   const full = fit(rect, 'full'), feet = rect.y + rect.h / 2 + (DOLL.floor - full.y) * full.s;
   if (!pic) {
@@ -52,7 +52,8 @@ function drawBg(ctx, W, H, rect, id, pic) {
 }
 
 // The doll standing on its shadow. v = { s, x, y } places doll pixel (x, y) at the rect's middle.
-function drawDoll(ctx, rect, v, doll, ring, breath = 0) {
+// turn squeezes her sideways (1 .. -1), which reads as a spin.
+export function drawDoll(ctx, rect, v, doll, ring, breath = 0, turn = 1) {
   const ox = rect.x + rect.w / 2 - v.x * v.s, oy = rect.y + rect.h / 2 - v.y * v.s;
   const fx = ox + DOLL.cx * v.s, fy = oy + DOLL.floor * v.s;
   ctx.save();
@@ -65,8 +66,13 @@ function drawDoll(ctx, rect, v, doll, ring, breath = 0) {
   if (!doll) return;
   const k = 1 + breath;
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(doll, ox, fy - DOLL.floor * v.s * k, DOLL.w * v.s, DOLL.h * v.s * k);
+  ctx.save(); ctx.translate(fx, 0); ctx.scale(Math.abs(turn) < 0.06 ? 0.06 : turn, 1);
+  ctx.drawImage(doll, -DOLL.cx * v.s, fy - DOLL.floor * v.s * k, DOLL.w * v.s, DOLL.h * v.s * k);
+  ctx.restore();
 }
+// How far round she is, t seconds into the two turns of the runway.
+const SPIN = 1.7;
+export const turnAt = (t) => (t >= SPIN ? 1 : Math.cos(Math.PI * 4 * (1 - (1 - t / SPIN) ** 2.4)));
 
 export class Stage {
   constructor(canvas) {
@@ -75,7 +81,7 @@ export class Stage {
     this.doll = new Doll(1.5);
     this.view = { zoom: 1, px: 0, py: 0, s: 0, x: DOLL.cx, y: FOCUS.full.y };
     this.focusId = 'full'; this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.snap = false; this.drag = false;
-    this.closed = false; this.t = 0;
+    this.closed = false; this.t = 0; this.show = null;
     this.fx = new Sparkles();
     this.bgId = null; this.bg = null;
     this.setBg('blush');
@@ -88,6 +94,14 @@ export class Stage {
     picture(b.id).then((im) => { if (im && this.bgId === b.id) this.bg = im; });
   }
   setFocus(id) { if (!FOCUS[id]) return; this.focusId = id; this.view.zoom = 1; this.view.px = this.view.py = 0; }
+  // Anything but the plain full view: the game then offers a way back.
+  get away() { return this.focusId !== 'full' || this.view.zoom < 0.98 || this.view.zoom > 1.02; }
+  // The runway: two turns, camera flashes and confetti. calm = confetti only.
+  runway(calm = false) {
+    this.setFocus('full');
+    this.show = { t: calm ? SPIN : 0, flashes: calm ? [] : [0.15, 0.7, 1.25, 1.75].map((at, i) => ({ at, x: DOLL.cx + (i % 2 ? 1 : -1) * (250 + 40 * i), y: 230 + 130 * i })) };
+    this.fx.confetti(calm ? 40 : 90);
+  }
   setRect(x, y, w, h) { this.rect = { x, y, w: Math.max(1, w), h: Math.max(1, h) }; }
   setDPR(x) { this.dpr = x; this.resize(); }
   resize() {
@@ -101,12 +115,14 @@ export class Stage {
     v.x += (clamp(want.x + v.px, 170, 790) - v.x) * k;
     v.y += (clamp(want.y + v.py, 120, 1200) - v.y) * k;
     this.fx.update(dt);
+    if (this.show && (this.show.t += dt) > 2.6) this.show = null;
   }
   render() {
     const ctx = this.ctx, d = this.dpr, W = this.canvas.width / d, H = this.canvas.height / d;
     ctx.setTransform(d, 0, 0, d, 0, 0);
     drawBg(ctx, W, H, this.rect, this.bgId, this.bg);
-    drawDoll(ctx, this.rect, this.view, this.doll.picture(this.closed), BG[this.bgId].ring, 0.0035 * Math.sin(this.t * 2.1));
+    drawDoll(ctx, this.rect, this.view, this.doll.picture(this.closed), BG[this.bgId].ring, 0.0035 * Math.sin(this.t * 2.1), this.show ? turnAt(this.show.t) : 1);
+    for (const f of this.show?.flashes || []) this.fx.flash(ctx, this.rect, this.view, f, this.show.t - f.at);
     this.fx.draw(ctx, this.rect, this.view);
   }
   // One still at w x h with the figure framed inside rect; the live view is untouched.
@@ -155,13 +171,24 @@ export class Stage {
 }
 
 // Twinkles that drift around the doll and a burst when something changes. Doll coordinates.
-class Sparkles {
+export class Sparkles {
   constructor() {
     this.sprites = new Map();
     const R = rng(2);
     this.a = Array.from({ length: 16 }, () => ({ x: DOLL.cx + (R() - 0.5) * 760, y: R() * 1200, s: R() * 6, v: 14 + R() * 22, r: 8 + R() * 14 }));
-    this.b = [];
+    this.b = []; this.c = [];
     this.t = 0;
+  }
+  confetti(n) {
+    const colors = ['#ff7aa2', '#ffd27a', '#9ad0e0', '#c4b0d6', '#ffffff', '#e8336f'];
+    for (let i = 0; i < n; i++) this.c.push({ x: DOLL.cx + (Math.random() - 0.5) * 820, y: 40 - Math.random() * 620, vx: (Math.random() - 0.5) * 60, vy: 330 + Math.random() * 260, a: Math.random() * 6, va: (Math.random() - 0.5) * 12, w: 10 + Math.random() * 12, c: colors[i % colors.length] });
+  }
+  // A camera flash, one soft burst of light.
+  flash(ctx, rect, v, f, t) {
+    if (t < 0 || t > 0.3) return;
+    const x = rect.x + rect.w / 2 + (f.x - v.x) * v.s, y = rect.y + rect.h / 2 + (f.y - v.y) * v.s, r = 230 * v.s, g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, 'rgba(255,255,255,0.7)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.save(); ctx.globalAlpha = 1 - t / 0.3; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore();
   }
   sprite(color) {
     if (this.sprites.has(color)) return this.sprites.get(color);
@@ -185,6 +212,8 @@ class Sparkles {
     for (const p of this.a) { p.y -= p.v * dt; if (p.y < 40) p.y = 1240; }
     for (const p of this.b) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; p.vx *= 0.97; }
     this.b = this.b.filter((p) => p.life > 0);
+    for (const p of this.c) { p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt; }
+    if (this.c.length) this.c = this.c.filter((p) => p.y < 1300);
   }
   draw(ctx, rect, v) {
     const ox = rect.x + rect.w / 2 - v.x * v.s, oy = rect.y + rect.h / 2 - v.y * v.s;
@@ -195,6 +224,11 @@ class Sparkles {
     };
     for (const p of this.a) { const tw = Math.max(0, Math.sin(this.t * 2.2 + p.s)) ** 3; if (tw > 0.02) put(p, '#ffd9ec', p.r, tw * 0.85); }
     for (const p of this.b) { const k = Math.max(0, p.life / p.max); put(p, p.c, p.r * (0.5 + k * 0.5), Math.min(1, k * 1.8)); }
+    ctx.globalAlpha = 1;
+    for (const p of this.c) {
+      ctx.save(); ctx.translate(ox + p.x * v.s, oy + p.y * v.s); ctx.rotate(p.a); ctx.scale(1, Math.cos(p.a * 2));
+      ctx.fillStyle = p.c; ctx.fillRect((-p.w / 2) * v.s, (-p.w / 3) * v.s, p.w * v.s, p.w * 0.66 * v.s); ctx.restore();
+    }
     ctx.restore();
   }
 }

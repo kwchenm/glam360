@@ -377,7 +377,7 @@ const PALETTES = [
   { name: '東方', tags: ['chinese', 'elegant'], c: ['#b8243a', '#e9c77b', '#f4c4d4', '#1d1614', '#ffffff'] },
 ];
 const THEME_PATS = { school: ['plaid', 'gingham'], french: ['stripe', 'dots'], sweet: ['dots', 'floral', 'heart', 'gingham', 'bow', 'berry'], cute: ['heart', 'dots', 'star', 'cat', 'cloud', 'bow', 'berry'], xmas: ['plaid', 'star'], y2k: ['heart', 'star', 'leopard'], beach: ['floral', 'stripe'], forest: ['floral', 'gingham'], office: ['vstripe', 'hound'], chinese: ['peony'], retro: ['dots', 'argyle', 'hound'], cool: ['leopard'], luxe: ['argyle', 'hound'], winter: ['cable', 'argyle'] };
-export function randomLook(seed = Date.now(), themeId = null) {
+export function randomLook(seed = Date.now(), themeId = null, poses = POSES.map((p) => p.id)) {
   const R = rng(seed >>> 0), pick = (a) => a[Math.floor(R() * a.length)];
   const theme = THEME[themeId] || pick(THEMES);
   const tagW = (it) => 1 + 3 * it.tags.filter((t) => theme.tags.includes(t)).length;
@@ -417,6 +417,6 @@ export function randomLook(seed = Date.now(), themeId = null) {
   };
   return normalize({
     skin: pick(PALETTE.skin.slice(0, 7)), hair: { style: hs.id, bangs: pick(BANGS).id, base, tip: streak === 'none' ? base : pick(HAIR_COLORS), streak },
-    mk, items, pose: pick(POSES).id, bg: theme.bg,
+    mk, items, pose: pick(poses), bg: theme.bg,
   });
 }

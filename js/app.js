@@ -13,7 +13,7 @@ import * as Card from './share.js';
 import { t, nm, lang, LANGS, loadLang, pickLang } from './i18n.js';
 import { EGGS } from './eggs.js';
 import { Progress, SHOP } from './progress.js';
-import { POSES } from './poses.js';
+import { POSES, READY } from './poses.js';
 import { initAnalytics, track, scoreBand } from './analytics.js';
 
 // Public address of the published game. Look links are built on it when it is set.
@@ -239,15 +239,21 @@ function afterChange(pop) {
 function rememberBase() { if (look.items.top) memo.top = L.clone(look.items.top); if (look.items.bottom) memo.bottom = L.clone(look.items.bottom); }
 function updateUndo() {
   $('#undoBtn').disabled = !past.length; $('#redoBtn').disabled = !future.length;
-  const p = $('#poseBtn'), on = look.pose === 'wave';
-  p.hidden = !hasPose('wave'); p.classList.toggle('on', on); p.setAttribute('aria-pressed', String(on));
+  const p = $('#poseBtn'), posed = look.pose !== 'stand' && hasPose(look.pose);
+  p.classList.toggle('on', posed); p.setAttribute('aria-pressed', String(posed));
 }
 const poseName = (id) => nm('pose', id, POSES.find((p) => p.id === id)?.name);
-// Waving or standing. She waves in the full view, where it can be seen.
-function togglePose() {
-  const on = look.pose !== 'wave';
-  commit(next({ pose: on ? 'wave' : 'stand' }), { sound: 'equip', pop: on ? 'pose' : null, full: on });
-  toast(poseName(look.pose));
+// the poses that can be worn now: standing, and each one that has its pictures
+const readyPoses = () => ['stand', ...READY.filter((id) => hasPose(id))];
+function poseMenu() {
+  return readyPoses().map((id) => `<button role="menuitem" data-act="pose" data-id="${id}" class="${look.pose === id ? 'sel' : ''}">${esc(poseName(id))}</button>`).join('');
+}
+// a pose other than standing shows the whole figure, where it can be seen
+function setPose(id) {
+  closePop();
+  if (look.pose === id || (id !== 'stand' && !hasPose(id))) return;
+  commit(next({ pose: id }), { sound: 'equip', pop: id === 'stand' ? null : 'pose', full: id !== 'stand' });
+  toast(poseName(id));
 }
 
 function sparkle(where = 'all') {
@@ -279,7 +285,7 @@ function setItem(slot, patch) {
   commit(next({ items }), { pop: slot });
 }
 function randomize(themeId) {
-  const l = L.randomLook((Math.random() * 2 ** 32) >>> 0, themeId || (Math.random() < 0.5 ? theme.id : null));
+  const l = L.randomLook((Math.random() * 2 ** 32) >>> 0, themeId || (Math.random() < 0.5 ? theme.id : null), readyPoses());
   commit(l, { sound: 'random', pop: 'all', full: true });
 }
 function setTheme(id) {
@@ -387,7 +393,7 @@ const ACT = {
     applyText(); renderTabs(); renderPanel(true); updateThemePill();
   },
   full: () => { stage.setFocus('full'); sfx('tap'); },
-  pose: () => togglePose(),
+  pose: (el) => setPose(el.dataset.id),
   runway: () => { closeModal(); runway(); },
   more: (el) => { const row = el.previousElementSibling; row.scrollBy({ left: row.clientWidth * 0.7, behavior: REDUCED.matches ? 'auto' : 'smooth' }); },
   welcome: () => { $('#welcome').hidden = true; setTab('top'); },
@@ -427,7 +433,7 @@ function wireChrome() {
   set('#bgBtn', 'image'); set('#camBtn', 'focus'); set('#runBtn', 'runway'); set('#langBtn', 'globe'); set('#poseBtn', 'wave');
   applyText();
   $('#runBtn').onclick = () => runway();
-  $('#poseBtn').onclick = togglePose;
+  $('#poseBtn').onclick = (e) => togglePop(e.currentTarget, poseMenu);
   $('#langBtn').onclick = (e) => togglePop(e.currentTarget, () => LANGS.map(([id, name]) => `<button role="menuitem" data-act="lang" data-id="${id}" class="${lang === id ? 'sel' : ''}">${name}</button>`).join(''));
   // scroll does not bubble, so listen on the way down
   document.addEventListener('scroll', (e) => { if (e.target.parentElement?.classList.contains('row')) markRow(e.target.parentElement); }, true);
@@ -656,7 +662,7 @@ function albumPanel() {
     + sec(t('album.pieces'), t('album.piecesTip', { n: worn, of: all.length })) + `<div class="bars">${SLOTS.map((x) => { const l = bySlot(x.id); return l.length ? meter(slotName(x.id), l.filter((i) => d.worn[i.id]).length, l.length) : ''; }).join('')}</div>`
     + sec(t('album.themes'), `${s} / ${L.THEMES.length}`) + `<div class="chips">${L.THEMES.map((x) => `<button class="chip medal${d.s[x.id] ? ' got' : ''}" data-act="theme" data-id="${x.id}">${d.s[x.id] ? '<b>S</b>' : ic('lock')}${themeName(x)}</button>`).join('')}</div>`
     + sec(t('album.eggs'), `${found} / ${EGGS.length}`) + `<div class="eggs">${EGGS.map((e) => { const on = d.eggs[e.id]; return `<div class="egg${on ? ' got' : ''}">${ic(on ? 'trophy' : 'lock')}<span><b>${on ? nm('egg', e.id) : t('album.unknown')}</b><small>${nm('eggHint', e.id)}</small></span></div>`; }).join('')}</div>`
-    + sec(t('album.soon'), t('album.soonTip')) + `<div class="chips">${POSES.slice(1).map((x) => (hasPose(x.id) ? `<button class="chip medal got" data-act="pose" aria-pressed="${look.pose === x.id}">${ic('wave')}${poseName(x.id)}</button>` : `<span class="chip medal">${ic('lock')}${poseName(x.id)}</span>`)).join('')}</div>`;
+    + sec(t('album.soon'), t('album.soonTip')) + `<div class="chips">${POSES.map((x) => (readyPoses().includes(x.id) ? `<button class="chip medal got" data-act="pose" data-id="${x.id}" aria-pressed="${look.pose === x.id}">${ic('wave')}${esc(poseName(x.id))}</button>` : `<span class="chip medal">${ic('lock')}${esc(poseName(x.id))}</span>`)).join('')}</div>`;
 }
 function shopPanel() {
   const card = (x) => {

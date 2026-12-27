@@ -18,23 +18,31 @@ const ABOVE_HAIR = ['ear', 'glasses', 'hairacc', 'hat', 'bag'];
 const hairPath = (style, side) => `2d/hair/${style}_${side}.webp`;
 const itemPath = (id) => `2d/items/${id}.webp`;
 
-// Poses drawn so far besides standing. assets/2d/<pose>/ holds the doll and the pieces that had
-// to be redrawn; everything else is shared. A look with any other pose is drawn standing.
+// Poses with pictures in assets/2d/<pose>/. A pose may borrow pieces from the pose it is built on
+// (`from`): cute and heart keep the wave arm, so they use its sleeves and hair. Any piece not drawn
+// for a pose is the standing art. A look with a pose that has no pictures is drawn standing.
 export const hasPose = (id) => !!ASSET.poses[id];
 const poseOf = (look) => (hasPose(look.pose) ? look.pose : null);
 const basePath = (pose) => `2d/${pose}/base.webp`;
-// Around the raised arm of a pose, in doll pixels, up to the side of the body. The whole arm
-// and its sleeve are in front of long hair: the hair pictures were cut for the standing arm.
+// Around the raised arm, in doll pixels, up to the body. The arm and its sleeve are in front of long hair.
 const RAISED = { wave: [[578, 505], [612, 505], [668, 480], [645, 440], [668, 390], [795, 390], [795, 880], [650, 880], [640, 700], [608, 662], [575, 602], [568, 556]] };
-// the picture of a piece in a pose and where it sits on the doll
+// which raised arm a pose has: cute and heart keep the wave arm
+const ARM = { wave: 'wave', cute: 'wave', heart: 'wave' };
+// the picture of a piece for a pose and where it sits on the doll; a pose falls back to the one it is built on
 function art(id, pose) {
-  const box = pose && ASSET.poses[pose].items[id];
-  return box ? { path: `2d/${pose}/items/${id}.webp`, box } : { path: itemPath(id), box: ASSET.art.items[id] };
+  for (let p = pose; p && ASSET.poses[p]; p = ASSET.poses[p].from) {
+    const box = ASSET.poses[p].items?.[id];
+    if (box) return { path: `2d/${p}/items/${id}.webp`, box };
+  }
+  return { path: itemPath(id), box: ASSET.art.items[id] };
 }
 // the same for one side of a hairstyle: some back hair was drawn around the standing arm
 function hairArt(style, side, pose) {
-  const box = pose && ASSET.poses[pose].hair?.[style]?.[side];
-  return box ? { path: `2d/${pose}/hair/${style}_${side}.webp`, box } : { path: hairPath(style, side), box: ASSET.art.hair[style][side] };
+  for (let p = pose; p && ASSET.poses[p]; p = ASSET.poses[p].from) {
+    const box = ASSET.poses[p].hair?.[style]?.[side];
+    if (box) return { path: `2d/${p}/hair/${style}_${side}.webp`, box };
+  }
+  return { path: hairPath(style, side), box: ASSET.art.hair[style][side] };
 }
 
 export const hasArt = (id) => !!ASSET.art.items[id];
@@ -128,9 +136,10 @@ export function paintDoll(x, look, { blink = false } = {}) {
   const clothes = look.items.bottom?.id === 'suspender' ? OVER_TOP : CLOTHES;
   clothes.forEach(piece);
   hair('front');
-  if (RAISED[pose]) {
+  const raised = RAISED[ARM[pose]];
+  if (raised) {
     x.save(); x.beginPath();
-    RAISED[pose].forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
+    raised.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
     x.clip();
     x.drawImage(body, 0, 0); clothes.forEach(piece);
     x.restore();

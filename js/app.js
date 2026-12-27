@@ -7,7 +7,7 @@ import { ITEMS, ITEM, SLOTS, bySlot, hideItems } from './items.js';
 import { PATTERNS, FINISHES, patternSwatch } from './tex.js';
 import { lum } from './util.js';
 import * as L from './looks.js';
-import { hasArt, hasHair } from './doll.js';
+import { hasArt, hasHair, hasPose } from './doll.js';
 import { thumb, cached, itemThumb, hairThumb, lookThumb, setBusyCheck } from './thumbs.js';
 import * as Card from './share.js';
 import { t, nm, lang, LANGS, loadLang, pickLang } from './i18n.js';
@@ -57,6 +57,7 @@ const ICONS = {
   trophy: '<path d="M8 4h8v5.5a4 4 0 0 1-8 0z"/><path d="M8 6H5.5A2.5 2.5 0 0 0 8 10.5M16 6h2.5A2.5 2.5 0 0 1 16 10.5"/><path d="M12 13.5V17M8.5 20.5h7"/>',
   bulb: '<path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.3 1.6 1.3 2.4h5c0-.8.6-1.8 1.3-2.4A6 6 0 0 0 12 3z"/>',
   hand: '<path d="M9 11.5V5a1.5 1.5 0 0 1 3 0v5.5"/><path d="M12 10.5V3.8a1.5 1.5 0 0 1 3 0v6.7"/><path d="M15 10.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.6a6 6 0 0 1-4.6-2.2L3.5 16a1.5 1.5 0 0 1 2.3-1.9L9 17"/>',
+  wave: '<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5.5-7a1.5 1.5 0 0 1 3 0v7-5.500a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.3a6 6 0 0 1-4.600-2.200L3.800 15.600a1.5 1.5 0 0 1 2.300-1.900L8 16"/><path d="M19.500 3.500c1 .700 1.700 1.700 2 2.800M2.500 8.500c.200-1.300.700-2.400 1.600-3.300"/>',
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17c-5-5-5-12 0-17z"/>',
   runway: '<path d="M9.5 4L4 21M14.5 4L20 21"/><path d="M12 5v2M12 10.5v2.5M12 16.5V20"/>',
   body: '<circle cx="12" cy="5" r="2.3"/><path d="M12 8.5v6M8 10.5h8M9.5 21l2.5-6.5 2.5 6.5"/>',
@@ -99,7 +100,7 @@ const CAMS = ['full', 'upper', 'face', 'feet'];
 const POP_AT = {
   top: [479, 600], bottom: [479, 760], dress: [479, 690], outer: [479, 630], shoes: [479, 1190], legwear: [479, 1050],
   hat: [479, 130], hairacc: [390, 180], ear: [330, 390], neck: [479, 510], glasses: [479, 345], bag: [280, 780],
-  hair: [479, 200], face: [479, 360], all: [479, 640],
+  hair: [479, 200], face: [479, 360], all: [479, 640], pose: [700, 470],
 };
 
 // ---------- state ----------
@@ -236,7 +237,18 @@ function afterChange(pop) {
   clearTimeout(saveT); saveT = setTimeout(() => store.set('look', look), 400);
 }
 function rememberBase() { if (look.items.top) memo.top = L.clone(look.items.top); if (look.items.bottom) memo.bottom = L.clone(look.items.bottom); }
-function updateUndo() { $('#undoBtn').disabled = !past.length; $('#redoBtn').disabled = !future.length; }
+function updateUndo() {
+  $('#undoBtn').disabled = !past.length; $('#redoBtn').disabled = !future.length;
+  const p = $('#poseBtn'), on = look.pose === 'wave';
+  p.hidden = !hasPose('wave'); p.classList.toggle('on', on); p.setAttribute('aria-pressed', String(on));
+}
+const poseName = (id) => nm('pose', id, POSES.find((p) => p.id === id)?.name);
+// Waving or standing. She waves in the full view, where it can be seen.
+function togglePose() {
+  const on = look.pose !== 'wave';
+  commit(next({ pose: on ? 'wave' : 'stand' }), { sound: 'equip', pop: on ? 'pose' : null, full: on });
+  toast(poseName(look.pose));
+}
 
 function sparkle(where = 'all') {
   const all = where === 'all';
@@ -375,6 +387,7 @@ const ACT = {
     applyText(); renderTabs(); renderPanel(true); updateThemePill();
   },
   full: () => { stage.setFocus('full'); sfx('tap'); },
+  pose: () => togglePose(),
   runway: () => { closeModal(); runway(); },
   more: (el) => { const row = el.previousElementSibling; row.scrollBy({ left: row.clientWidth * 0.7, behavior: REDUCED.matches ? 'auto' : 'smooth' }); },
   welcome: () => { $('#welcome').hidden = true; setTab('top'); },
@@ -411,9 +424,10 @@ const ACT = {
 function wireChrome() {
   const set = (id, icon) => { $(id).innerHTML = ic(icon); };
   set('#shareBtn', 'share'); set('#undoBtn', 'undo'); set('#redoBtn', 'redo'); set('#randBtn', 'shuffle');
-  set('#bgBtn', 'image'); set('#camBtn', 'focus'); set('#runBtn', 'runway'); set('#langBtn', 'globe');
+  set('#bgBtn', 'image'); set('#camBtn', 'focus'); set('#runBtn', 'runway'); set('#langBtn', 'globe'); set('#poseBtn', 'wave');
   applyText();
   $('#runBtn').onclick = () => runway();
+  $('#poseBtn').onclick = togglePose;
   $('#langBtn').onclick = (e) => togglePop(e.currentTarget, () => LANGS.map(([id, name]) => `<button role="menuitem" data-act="lang" data-id="${id}" class="${lang === id ? 'sel' : ''}">${name}</button>`).join(''));
   // scroll does not bubble, so listen on the way down
   document.addEventListener('scroll', (e) => { if (e.target.parentElement?.classList.contains('row')) markRow(e.target.parentElement); }, true);
@@ -500,7 +514,7 @@ function closeModal() {
   lastFocus?.focus?.({ preventScroll: true }); lastFocus = null;
 }
 let toastT = 0;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2300); }
+function toast(msg) { $('#hint').classList.add('off'); const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2300); }
 // First visit: how to look closer, below the doll so nothing is covered.
 function showHint() {
   if (store.get('seen')) return;
@@ -642,7 +656,7 @@ function albumPanel() {
     + sec(t('album.pieces'), t('album.piecesTip', { n: worn, of: all.length })) + `<div class="bars">${SLOTS.map((x) => { const l = bySlot(x.id); return l.length ? meter(slotName(x.id), l.filter((i) => d.worn[i.id]).length, l.length) : ''; }).join('')}</div>`
     + sec(t('album.themes'), `${s} / ${L.THEMES.length}`) + `<div class="chips">${L.THEMES.map((x) => `<button class="chip medal${d.s[x.id] ? ' got' : ''}" data-act="theme" data-id="${x.id}">${d.s[x.id] ? '<b>S</b>' : ic('lock')}${themeName(x)}</button>`).join('')}</div>`
     + sec(t('album.eggs'), `${found} / ${EGGS.length}`) + `<div class="eggs">${EGGS.map((e) => { const on = d.eggs[e.id]; return `<div class="egg${on ? ' got' : ''}">${ic(on ? 'trophy' : 'lock')}<span><b>${on ? nm('egg', e.id) : t('album.unknown')}</b><small>${nm('eggHint', e.id)}</small></span></div>`; }).join('')}</div>`
-    + sec(t('album.soon'), t('album.soonTip')) + `<div class="chips">${POSES.slice(1).map((x) => `<span class="chip medal">${ic('lock')}${nm('pose', x.id, x.name)}</span>`).join('')}</div>`;
+    + sec(t('album.soon'), t('album.soonTip')) + `<div class="chips">${POSES.slice(1).map((x) => (hasPose(x.id) ? `<button class="chip medal got" data-act="pose" aria-pressed="${look.pose === x.id}">${ic('wave')}${poseName(x.id)}</button>` : `<span class="chip medal">${ic('lock')}${poseName(x.id)}</span>`)).join('')}</div>`;
 }
 function shopPanel() {
   const card = (x) => {

@@ -62,6 +62,7 @@ svg{display:block}
 .icon-btn svg{width:20px;height:20px}
 .icon-btn.on{background:var(--ink);color:#fff}
 .icon-btn:disabled{opacity:.4}
+.icon-btn[hidden]{display:none}
 .tools{position:fixed;z-index:4;top:calc(var(--hdr) + var(--sat) + 6px);bottom:calc(var(--sheet) + 10px);display:flex;flex-direction:column;justify-content:center;gap:4px;pointer-events:none;transition:bottom .35s ease}
 .tools>*{pointer-events:auto}
 .tools.r{right:calc(12px + var(--sar))}
@@ -307,6 +308,7 @@ body.rec{background:#2a1620}
 <div class="tools l">
   <button class="icon-btn" id="undoBtn" data-p="tool.undo"></button>
   <button class="icon-btn" id="redoBtn" data-p="tool.redo"></button>
+  <button class="icon-btn" id="poseBtn" data-p="tool.pose"></button>
   <button class="icon-btn" id="langBtn" data-p="tool.lang"></button>
 </div>
 <div class="tools r">

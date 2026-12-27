@@ -1,6 +1,6 @@
 // What the game loads: the drawn doll, the face art and the fabric tiles (all drawn with
 // Gemini) before it starts; each piece of clothing and hair when it is first needed.
-export const ASSET = { eyes: null, lids: null, eyeInfo: null, mouths: null, mouthInfo: null, tiles: {}, art: null, base: null };
+export const ASSET = { eyes: null, lids: null, eyeInfo: null, mouths: null, mouthInfo: null, tiles: {}, art: null, base: null, poses: {} };
 export const TILES = ['stripe', 'vstripe', 'plaid', 'gingham', 'hound', 'dots', 'floral', 'heart', 'star', 'leopard', 'argyle', 'peony', 'cable', 'straw', 'bow', 'berry', 'cloud', 'cat'];
 
 const url = (p) => new URL(`../assets/${p}`, import.meta.url).href;
@@ -46,10 +46,14 @@ function stencil(im) {
 let starting = null;
 export function loadAssets() {
   starting = starting || (async () => {
-    const [art, base, eyes, lids, eyeInfo, mouths, mouthInfo] = await Promise.all([
+    const [art, base, eyes, lids, eyeInfo, mouths, mouthInfo, wave] = await Promise.all([
+
       get('2d/manifest.json', 'json'), fetchImage('2d/base.webp'), image('face/eyes.webp'), image('face/lids.webp'),
       get('face/eyes.json', 'json'), image('face/mouths.webp'), get('face/mouths.json', 'json'),
+      // where the redrawn pieces of the waving pose sit; the game still runs without it
+      get('2d/wave/manifest.json', 'json').catch(() => null),
     ]);
+    if (wave) ASSET.poses.wave = wave;
     await Promise.all(TILES.map(async (n) => { ASSET.tiles[n] = stencil(await image(`patterns/${n}.png`)); }));
     Object.assign(ASSET, { art, base, eyes, lids, eyeInfo, mouths, mouthInfo });
   })();

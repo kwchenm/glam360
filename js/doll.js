@@ -18,28 +18,50 @@ const ABOVE_HAIR = ['ear', 'glasses', 'hairacc', 'hat', 'bag'];
 const hairPath = (style, side) => `2d/hair/${style}_${side}.webp`;
 const itemPath = (id) => `2d/items/${id}.webp`;
 
+// Poses drawn so far besides standing. assets/2d/<pose>/ holds the doll and the pieces that had
+// to be redrawn; everything else is shared. A look with any other pose is drawn standing.
+export const hasPose = (id) => !!ASSET.poses[id];
+const poseOf = (look) => (hasPose(look.pose) ? look.pose : null);
+const basePath = (pose) => `2d/${pose}/base.webp`;
+// Around the raised arm of a pose, in doll pixels, up to the side of the body. The whole arm
+// and its sleeve are in front of long hair: the hair pictures were cut for the standing arm.
+const RAISED = { wave: [[578, 505], [612, 505], [668, 480], [645, 440], [668, 390], [795, 390], [795, 880], [650, 880], [640, 700], [608, 662], [575, 602], [568, 556]] };
+// the picture of a piece in a pose and where it sits on the doll
+function art(id, pose) {
+  const box = pose && ASSET.poses[pose].items[id];
+  return box ? { path: `2d/${pose}/items/${id}.webp`, box } : { path: itemPath(id), box: ASSET.art.items[id] };
+}
+// the same for one side of a hairstyle: some back hair was drawn around the standing arm
+function hairArt(style, side, pose) {
+  const box = pose && ASSET.poses[pose].hair?.[style]?.[side];
+  return box ? { path: `2d/${pose}/hair/${style}_${side}.webp`, box } : { path: hairPath(style, side), box: ASSET.art.hair[style][side] };
+}
+
 export const hasArt = (id) => !!ASSET.art.items[id];
 export const hasHair = (id) => !!ASSET.art.hair[id];
 
 export function filesFor(look) {
-  const out = [];
+  const pose = poseOf(look), out = pose ? [basePath(pose)] : [];
   const h = ASSET.art.hair[look.hair.style];
-  if (h) for (const side of Object.keys(h)) out.push(hairPath(look.hair.style, side));
-  for (const spec of Object.values(look.items)) if (spec && hasArt(spec.id)) out.push(itemPath(spec.id));
+  if (h) for (const side of Object.keys(h)) out.push(hairArt(look.hair.style, side, pose).path);
+  for (const spec of Object.values(look.items)) if (spec && hasArt(spec.id)) out.push(art(spec.id, pose).path);
   return out;
 }
 export const isReady = (look) => filesFor(look).every(got);
 export const fetchLook = (look) => Promise.all(filesFor(look).map(fetchImage));
 
-export function itemLayer(spec) {
-  const box = ASSET.art.items[spec.id], img = box && got(itemPath(spec.id));
+export function itemLayer(spec, pose = null) {
+  if (!hasArt(spec.id)) return null;
+  const { path, box } = art(spec.id, pose), img = got(path);
   if (!img) return null;
   const it = ITEM[spec.id];
   return { box, pic: tintGarment(img, box, resolved(spec), it) };
 }
 
-export function hairLayer(hair, side) {
-  const all = ASSET.art.hair[hair.style], box = all?.[side], img = box && got(hairPath(hair.style, side));
+export function hairLayer(hair, side, pose = null) {
+  const all = ASSET.art.hair[hair.style];
+  if (!all?.[side]) return null;
+  const { path, box } = hairArt(hair.style, side, pose), img = got(path);
   if (!img) return null;
   const bottom = Math.max(...Object.values(all).filter(Boolean).map((b) => b[1] + b[3]));
   return { box, pic: tintHair(img, box, { base: hair.base, tip: hair.tip, streak: hair.streak }, side, bottom) };
@@ -86,23 +108,33 @@ function underHat(layer, hatId, style) {
 
 // Draw the whole doll into ctx, whose transform already maps doll pixels to the canvas.
 export function paintDoll(x, look, { blink = false } = {}) {
+  const pose = poseOf(look);
   const hat = look.items.hat && hasArt(look.items.hat.id) && got(itemPath(look.items.hat.id)) ? look.items.hat.id : null;
   const hair = (side) => {
-    const l = hairLayer(look.hair, side);
+    const l = hairLayer(look.hair, side, pose);
     if (l) x.drawImage(hat ? underHat(l, hat, look.hair.style) : l.pic, l.box[0], l.box[1]);
   };
   const piece = (slot) => {
-    const spec = look.items[slot], l = spec && itemLayer(spec);
+    const spec = look.items[slot], l = spec && itemLayer(spec, pose);
     if (l) x.drawImage(l.pic, l.box[0], l.box[1]);
   };
   hair('back');
-  x.drawImage(tintSkin(ASSET.base, ASSET.art.base.skin, look.skin), 0, 0);
+  const body = tintSkin(pose ? got(basePath(pose)) : ASSET.base, ASSET.art.base.skin, look.skin);
+  x.drawImage(body, 0, 0);
   x.save();
   x.translate(FACE.x, FACE.y); x.scale(FACE.k, -FACE.k);
   paintFace(x, look.mk, blink, look.skin);
   x.restore();
-  (look.items.bottom?.id === 'suspender' ? OVER_TOP : CLOTHES).forEach(piece);
+  const clothes = look.items.bottom?.id === 'suspender' ? OVER_TOP : CLOTHES;
+  clothes.forEach(piece);
   hair('front');
+  if (RAISED[pose]) {
+    x.save(); x.beginPath();
+    RAISED[pose].forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
+    x.clip();
+    x.drawImage(body, 0, 0); clothes.forEach(piece);
+    x.restore();
+  }
   ABOVE_HAIR.forEach(piece);
 }
 
